@@ -1,14 +1,16 @@
 import Link from "next/link";
 
 import { RemoveForm } from "../remove-form";
+import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { CourseDetailsForm } from "@/components/course-details-form";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { regenerateAccessCode, updateCourseSettings } from "@/lib/admin-actions";
 import { getAppUrl } from "@/lib/app-url";
-import { deleteCourse } from "@/lib/course-manage-actions";
+import { deleteCourse, promoteCourse } from "@/lib/course-manage-actions";
 import { requireManagedCourse } from "@/lib/course-manage";
 import { courseStatus } from "@/lib/course-status";
+import { audienceKey, STAGE_LABELS, STAGES } from "@/lib/course-stage";
 import { prisma } from "@/lib/prisma";
 import { togglePublish } from "@/lib/teacher-actions";
 
@@ -19,32 +21,56 @@ function dateInput(date: Date | null) {
   return date ? date.toISOString().slice(0, 10) : "";
 }
 
+// Vorauswahl beim Aufsteigen: die naechsthoehere Stufe (Einstufung -> Level 1).
+function nextStage(stage: string) {
+  const i = STAGES.indexOf(stage as (typeof STAGES)[number]);
+  return STAGES[Math.min(i + 1, STAGES.length - 1)] === stage ? STAGES[STAGES.length - 2] : STAGES[i + 1];
+}
+
 function euro(cents: number | null) {
   return cents != null ? (cents / 100).toFixed(2).replace(".", ",") : "";
 }
 
 // Reiter "Einstellungen": Kursdaten und Laufzeit (Lehrkraft und Admin), Preis, Stripe und
 // Sichtbarkeit (nur Admin), Veroeffentlichen und Loeschen.
-export default async function CourseSettingsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CourseSettingsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ hinweis?: string; fehler?: string }>;
+}) {
   const { id } = await params;
+  const { hinweis, fehler } = await searchParams;
   const { course, isAdmin } = await requireManagedCourse(id);
   const enrolled = await prisma.enrollment.count({ where: { courseId: id } });
   const secretLink = isAdmin && course.isHidden && course.accessCode ? `${getAppUrl()}/zugang/${course.accessCode}` : null;
 
   return (
     <div className="space-y-8">
+      {fehler && (
+        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+          {fehler}
+        </p>
+      )}
+      {hinweis && (
+        <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-3 text-sm text-green-900">
+          {hinweis}
+        </p>
+      )}
       <section aria-labelledby="kursdaten" className={SECTION}>
         <h2 id="kursdaten" className="text-lg font-semibold text-azure-800">
           Kursdaten
         </h2>
         <CourseDetailsForm
+          key={`${course.title}-${course.quranStage ?? ""}`}
           course={{
             id: course.id,
             title: course.title,
             description: course.description,
             category: course.category,
-            level: course.level ?? "",
-            ageGroups: course.ageGroups,
+            quranStage: course.quranStage ?? "",
+            audience: audienceKey(course.ageGroups),
             maxParticipants: course.maxParticipants != null ? String(course.maxParticipants) : "",
             startsOn: dateInput(course.startsOn),
             endsOn: dateInput(course.endsOn),
@@ -138,6 +164,59 @@ export default async function CourseSettingsPage({ params }: { params: Promise<{
           )}
         </div>
       </section>
+
+      {course.quranStage && (
+        <section id="aufsteigen" aria-labelledby="aufsteigen-titel" className={SECTION}>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="aufsteigen-titel" className="text-lg font-semibold text-azure-800">
+              Aufsteigen lassen
+            </h2>
+            <span className="bg-azure-50 px-2 py-0.5 text-xs font-medium text-azure-800">
+              Jetzt: {STAGE_LABELS[course.quranStage]}
+            </span>
+          </div>
+          <p className="text-sm text-brand-700">
+            Der ganze Kurs wechselt auf eine andere Stufe, z. B. nach der Einstufung auf Level 2 oder am Ende von
+            Level 2 auf Level 3. Teilnehmer, Abos und Verlauf bleiben, Stufe und Titel ändern sich.
+          </p>
+          <form action={promoteCourse} className="space-y-3 text-sm">
+            <input type="hidden" name="courseId" value={course.id} />
+            <label className="flex flex-col font-medium text-brand-700 sm:w-72">
+              Neue Stufe
+              <select name="stage" required defaultValue={nextStage(course.quranStage)} className={INPUT}>
+                {STAGES.filter((s) => s !== course.quranStage).map((s) => (
+                  <option key={s} value={s}>
+                    {STAGE_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="restart" defaultChecked={Boolean(course.startedAt)} className="mt-1" />
+              <span>
+                <strong>Neu starten:</strong> bisherige Terminserien beenden (kommende Stunden werden entfernt), der Kurs
+                steht danach auf „Anmeldung offen“ und bekommt eine neue Serie.
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="reopen" defaultChecked className="mt-1" />
+              <span>
+                <strong>Zur Anmeldung öffnen,</strong> damit neue Schüler dazukommen können.
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="notify" defaultChecked className="mt-1" />
+              <span>Teilnehmer per E-Mail informieren ({enrolled})</span>
+            </label>
+            <ConfirmButton
+              message="Den Kurs jetzt aufsteigen lassen? Stufe und Titel ändern sich für alle Teilnehmer."
+              className="btn-primary px-4 py-2"
+            >
+              Aufsteigen lassen
+            </ConfirmButton>
+          </form>
+        </section>
+      )}
 
       <section aria-labelledby="loeschen" className="space-y-3 border border-red-300 bg-white p-6">
         <h2 id="loeschen" className="text-lg font-semibold text-red-800">

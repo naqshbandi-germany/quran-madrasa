@@ -1,12 +1,13 @@
 "use server";
 
-import { AgeGroup, ClassroomType, type Prisma } from "@prisma/client";
+import { AgeGroup, ClassroomType, QuranStage, type Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/auth";
 import { createClassroomMeeting } from "@/lib/classroom";
+import { parseAudience, STAGE_LABELS } from "@/lib/course-stage";
 import { sendSessionChangeNotice } from "@/lib/notification-email";
 import { prisma } from "@/lib/prisma";
 import { parseZonedDateTime } from "@/lib/schedule-time";
@@ -37,10 +38,7 @@ const createCourseSchema = z.object({
     .regex(/^[a-z0-9-]+$/, "Nur Kleinbuchstaben, Ziffern und Bindestriche."),
   description: z.string().min(10),
   category: z.string().min(2),
-  level: z
-    .string()
-    .optional()
-    .transform((v) => (v && v.trim() !== "" ? v.trim() : null)),
+  quranStage: z.nativeEnum(QuranStage).nullable(),
   ageGroups: z.array(z.nativeEnum(AgeGroup)).default([]),
   priceCents: z.coerce.number().int().positive(),
   // leer = unbegrenzt
@@ -59,14 +57,19 @@ export async function createCourse(formData: FormData) {
     slug: formData.get("slug"),
     description: formData.get("description"),
     category: formData.get("category"),
-    level: formData.get("level"),
-    ageGroups: formData.getAll("ageGroups"),
+    quranStage: formData.get("quranStage") || null,
+    ageGroups: parseAudience(String(formData.get("audience") ?? "")),
     priceCents: formData.get("priceCents"),
     maxParticipants: formData.get("maxParticipants") ?? undefined,
   });
 
   await prisma.course.create({
-    data: { ...parsed, teacherId: session.user.id, isPublished: false },
+    data: {
+      ...parsed,
+      level: parsed.quranStage ? STAGE_LABELS[parsed.quranStage] : null,
+      teacherId: session.user.id,
+      isPublished: false,
+    },
   });
 
   revalidatePath("/teacher");

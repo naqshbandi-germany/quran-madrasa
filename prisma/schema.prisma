@@ -33,6 +33,15 @@ enum ClassroomType {
 
 // Zielgruppe eines Kurses nach Alter. Ein Kurs kann mehrere Altersgruppen ansprechen
 // (z.B. "für alle Altersgruppen"), daher als Array am Kurs statt als Einzelwert.
+// Stufe eines Quran-Kurses. Die Einstufung ist ein Kurs fuer die Probestunde; danach laesst die
+// Lehrkraft den ganzen Kurs auf das passende Level aufsteigen ("Aufsteigen lassen").
+enum QuranStage {
+  ASSESSMENT
+  LEVEL_1
+  LEVEL_2
+  LEVEL_3
+}
+
 enum AgeGroup {
   KIDS // 6-13 Jahre
   TEENS // 14-22 Jahre
@@ -125,6 +134,8 @@ model Course {
   // Kategorie, z.B. "Quran-Rezitation (Tadschwid)", "Hifz", "Arabisch", "Islamische Wissenschaften"
   category         String
   level            String?
+  // Stufe bei Quran-Kursen (leer bei anderen Kursen). "level" enthaelt dann die Bezeichnung.
+  quranStage       QuranStage?
   // Zielgruppe(n) nach Alter, für die Filterung im Kursangebot (z.B. Kurse für Kinder).
   ageGroups        AgeGroup[] @default([])
   // Preis pro Monat in Cent (z.B. 2900 = 29,00 €)

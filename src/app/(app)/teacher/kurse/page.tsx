@@ -8,11 +8,11 @@ import {
   updateCourseSettings,
 } from "@/lib/admin-actions";
 import { getAppUrl } from "@/lib/app-url";
-import { AGE_GROUP_LABELS } from "@/lib/course-labels";
 import { formatCoursePeriod } from "@/lib/course-manage";
 import { deleteCourse } from "@/lib/course-manage-actions";
 import { prisma } from "@/lib/prisma";
 import { createCourse, togglePublish } from "@/lib/teacher-actions";
+import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 
 export const metadata = { title: "Kurse" };
@@ -236,12 +236,7 @@ export default async function CoursesPage({
           Neuen Kurs anlegen
         </h2>
         <form action={createCourse} className="grid gap-3 sm:grid-cols-2">
-          <input
-            name="title"
-            placeholder="Titel"
-            required
-            className="border border-brand-300 px-3 py-2"
-          />
+          <CourseIdentityFields inputClass="mt-1 w-full border border-brand-300 bg-white px-3 py-2" />
           <input
             name="slug"
             placeholder="url-slug (z.b. tadschwid-anfaenger)"
@@ -262,11 +257,6 @@ export default async function CoursesPage({
             className="border border-brand-300 px-3 py-2"
           />
           <input
-            name="level"
-            placeholder="Level (optional, z.B. Level 1)"
-            className="border border-brand-300 px-3 py-2"
-          />
-          <input
             name="maxParticipants"
             type="number"
             min={1}
@@ -274,15 +264,6 @@ export default async function CoursesPage({
             placeholder="Max. Teilnehmerzahl (leer = unbegrenzt)"
             className="border border-brand-300 px-3 py-2"
           />
-          <fieldset className="col-span-full flex flex-wrap gap-4 text-sm text-brand-700">
-            <legend className="mb-1 font-medium">Altersgruppe</legend>
-            {Object.entries(AGE_GROUP_LABELS).map(([value, label]) => (
-              <label key={value} className="flex items-center gap-1.5">
-                <input type="checkbox" name="ageGroups" value={value} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
           <textarea
             name="description"
             placeholder="Beschreibung"
