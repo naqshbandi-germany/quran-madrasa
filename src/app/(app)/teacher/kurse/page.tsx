@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { createCourse, togglePublish } from "@/lib/teacher-actions";
 import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
+import { JumpToButton } from "@/components/jump-to-button";
 
 export const metadata = { title: "Kurse" };
 export const dynamic = "force-dynamic";
@@ -41,13 +42,16 @@ export default async function CoursesPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-azure-800">Kurse</h1>
-        <p className="mt-1 text-sm text-brand-600">
-          {isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein
-          Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern,
-          Sitzungen, Nachrichten und Einstellungen.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-azure-800">Kurse</h1>
+          <p className="mt-1 text-sm text-brand-600">
+            {isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein
+            Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern,
+            Sitzungen, Nachrichten und Einstellungen.
+          </p>
+        </div>
+        <JumpToButton targetId="neuer-kurs">Neuen Kurs anlegen</JumpToButton>
       </div>
 
       {geloescht && (
@@ -231,7 +235,7 @@ export default async function CoursesPage({
         </ul>
       )}
 
-      <section className="border border-gold-400/40 bg-white p-5">
+      <section id="neuer-kurs" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-4 font-semibold text-azure-800">
           Neuen Kurs anlegen
         </h2>

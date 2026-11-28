@@ -6,6 +6,7 @@ import { updateTeacherProfile } from "@/lib/admin-actions";
 import { inviteStaff, resendStaffInvite } from "@/lib/invite-actions";
 import { prisma } from "@/lib/prisma";
 import { TIME_ZONE_OPTIONS, teacherTimeZone } from "@/lib/time-zones";
+import { JumpToButton } from "@/components/jump-to-button";
 
 export const metadata = { title: "Lehrer" };
 export const dynamic = "force-dynamic";
@@ -22,7 +23,10 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-azure-800">Lehrer</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-bold text-azure-800">Lehrer</h1>
+        <JumpToButton targetId="lehrer-einladen">Lehrer einladen</JumpToButton>
+      </div>
 
       {einladung === "vergeben" && (
         <p role="alert" className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -121,7 +125,7 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
         )}
       </section>
 
-      <section className="border border-gold-400/40 bg-white p-5">
+      <section id="lehrer-einladen" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-2 font-semibold text-azure-800">Lehrer einladen</h2>
         <p className="mb-3 text-sm text-brand-600">
           Die Person bekommt einen Link (7 Tage gültig, einmal nutzbar), über den sie ihr eigenes

@@ -17,6 +17,7 @@ import { endSeries, startCourse } from "@/lib/series-actions";
 import { cancelClassSession, deleteClassSession, updateClassSession } from "@/lib/teacher-actions";
 import { teacherTimeZone, timeZoneLabel } from "@/lib/time-zones";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
+import { JumpToButton } from "@/components/jump-to-button";
 
 const INPUT = "border border-brand-300 px-3 py-2";
 const SAVE_BUTTON = "btn-primary px-4 py-2";
@@ -238,6 +239,11 @@ export default async function CourseSessionsPage({
       )}
       <TimeZoneNotice timeZone={viewTimeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
 
+      <div className="flex flex-wrap justify-end gap-3">
+        <JumpToButton targetId="neue-serie">Neue Terminserie</JumpToButton>
+        <JumpToButton targetId="neue-stunde">Einzelne Stunde</JumpToButton>
+      </div>
+
       {/* Kursstatus */}
       <section className={`${BOX} space-y-3`}>
         <div className="flex flex-wrap items-center gap-3">
@@ -344,7 +350,7 @@ export default async function CourseSessionsPage({
             })}
           </ul>
         )}
-        <details className={BOX} open={seriesList.length === 0}>
+        <details id="neue-serie" className={`${BOX} scroll-mt-6`} open={seriesList.length === 0}>
           <summary className="cursor-pointer font-semibold text-azure-800">Neue Terminserie</summary>
           <div className="mt-4">
             <SeriesForm
@@ -403,7 +409,7 @@ export default async function CourseSessionsPage({
           </details>
         )}
 
-        <details className={BOX}>
+        <details id="neue-stunde" className={`${BOX} scroll-mt-6`}>
           <summary className="cursor-pointer font-semibold text-azure-800">Einzelne Stunde anlegen</summary>
           <p className="mb-3 mt-2 text-sm text-brand-600">
             Für Zusatz- oder Ersatztermine außerhalb einer Serie. Ohne eigenen Link wird automatisch {meetingDescription}{" "}
