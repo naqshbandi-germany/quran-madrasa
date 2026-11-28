@@ -149,6 +149,7 @@ const updateCourseSettingsSchema = z.object({
     .transform((v) => (v && v.trim() !== "" ? Number(v) : null))
     .pipe(z.number().int().min(1).max(500).nullable()),
   isHidden: z.boolean(),
+  teacherId: z.string().cuid().optional(),
 });
 
 // Preis, Stripe-Preise, Teilnehmerbegrenzung und Sichtbarkeit eines Kurses. Ein versteckter Kurs
@@ -164,7 +165,16 @@ export async function updateCourseSettings(formData: FormData) {
     signupFeePriceId: formData.get("signupFeePriceId") ?? undefined,
     maxParticipants: formData.get("maxParticipants") ?? undefined,
     isHidden: formData.get("isHidden") === "on",
+    teacherId: formData.get("teacherId") || undefined,
   });
+  // Lehrkraft wechseln (nur Lehrkraefte und Admins kommen in Frage).
+  if (parsed.teacherId) {
+    const teacher = await prisma.user.findFirst({
+      where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
+      select: { id: true },
+    });
+    if (!teacher) throw new Error("Diese Lehrkraft gibt es nicht.");
+  }
 
   if (parsed.signupFee && !parsed.signupFeePriceId) {
     throw new Error("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
@@ -181,6 +191,7 @@ export async function updateCourseSettings(formData: FormData) {
       // Das Formular in der Kursverwaltung (Reiter Einstellungen) hat kein Feld dafuer.
       ...(formData.has("maxParticipants") ? { maxParticipants: parsed.maxParticipants } : {}),
       isHidden: parsed.isHidden,
+      ...(parsed.teacherId ? { teacherId: parsed.teacherId } : {}),
       accessCode: parsed.isHidden ? (course.accessCode ?? generateAccessCode()) : course.accessCode,
     },
   });

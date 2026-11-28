@@ -31,6 +31,15 @@ export default async function CoursesPage({
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
 
+  // Admins waehlen beim Anlegen die Lehrkraft aus.
+  const teachers = isAdmin
+    ? await prisma.user.findMany({
+        where: { role: { in: ["TEACHER", "ADMIN"] } },
+        orderBy: [{ role: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, muslimName: true, role: true },
+      })
+    : [];
+
   const courses = await prisma.course.findMany({
     where: isAdmin ? {} : { teacherId: session.user.id },
     orderBy: { createdAt: "desc" },
@@ -241,6 +250,28 @@ export default async function CoursesPage({
         </h2>
         <form action={createCourse} className="grid gap-3 sm:grid-cols-2">
           <CourseIdentityFields inputClass="mt-1 w-full border border-brand-300 bg-white px-3 py-2" />
+          {isAdmin && (
+            <label className="text-sm font-medium text-brand-700">
+              Lehrkraft
+              <select name="teacherId" required defaultValue="" className="mt-1 w-full border border-brand-300 bg-white px-3 py-2">
+                <option value="" disabled>
+                  Lehrkraft wählen
+                </option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.muslimName ? `${t.name} (${t.muslimName})` : t.name}
+                    {t.role === "ADMIN" ? " – Admin" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {isAdmin && (
+            <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-brand-700">
+              <input type="checkbox" name="isHidden" />
+              Versteckt anlegen (nur über geheimen Link, z. B. Testgruppe)
+            </label>
+          )}
           <input
             name="slug"
             placeholder="url-slug (z.b. tadschwid-anfaenger)"
