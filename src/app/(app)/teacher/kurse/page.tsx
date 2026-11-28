@@ -16,18 +16,27 @@ import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
+import { SegmentedNav } from "@/components/segmented-nav";
+import { courseStatus, type CourseStatus } from "@/lib/course-status";
 
 export const metadata = { title: "Kurse" };
 export const dynamic = "force-dynamic";
+
+const STATUS_FILTERS: { key: string; label: string; status?: CourseStatus }[] = [
+  { key: "", label: "Alle" },
+  { key: "laufend", label: "Laufende", status: "RUNNING" },
+  { key: "anmeldung", label: "Anmeldungsphase", status: "OPEN" },
+  { key: "entwurf", label: "Entwurf", status: "DRAFT" },
+];
 
 // Kursliste: Lehrkraefte sehen ihre eigenen Kurse, Admins alle (mit Preis, Plaetzen und
 // Sichtbarkeit). Darunter das Formular fuer einen neuen Kurs.
 export default async function CoursesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ geloescht?: string; loeschen?: string }>;
+  searchParams: Promise<{ geloescht?: string; loeschen?: string; status?: string }>;
 }) {
-  const { geloescht, loeschen } = await searchParams;
+  const { geloescht, loeschen, status } = await searchParams;
   const session = await auth();
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
@@ -41,7 +50,7 @@ export default async function CoursesPage({
       })
     : [];
 
-  const courses = await prisma.course.findMany({
+  const allCourses = await prisma.course.findMany({
     where: isAdmin ? {} : { teacherId: session.user.id },
     orderBy: { createdAt: "desc" },
     include: {
@@ -49,6 +58,11 @@ export default async function CoursesPage({
       _count: { select: { enrollments: true } },
     },
   });
+
+  // Filter nach Status (Laufende, Anmeldungsphase, Entwurf), wie der Umschalter bei Termine.
+  const filter = STATUS_FILTERS.find((f) => f.key === status) ?? STATUS_FILTERS[0];
+  const courses = filter.status ? allCourses.filter((c) => courseStatus(c) === filter.status) : allCourses;
+  const countOf = (s?: CourseStatus) => (s ? allCourses.filter((c) => courseStatus(c) === s).length : allCourses.length);
 
   return (
     <div className="space-y-8">
@@ -70,9 +84,19 @@ export default async function CoursesPage({
         </p>
       )}
 
+      <SegmentedNav
+        label="Status"
+        options={STATUS_FILTERS.map((f) => ({
+          href: f.key ? `/teacher/kurse?status=${f.key}` : "/teacher/kurse",
+          label: f.label,
+          active: f.key === filter.key,
+          count: countOf(f.status),
+        }))}
+      />
+
       {courses.length === 0 ? (
         <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">
-          Noch keine Kurse angelegt.
+          {allCourses.length === 0 ? "Noch keine Kurse angelegt." : "Keine Kurse mit diesem Status."}
         </p>
       ) : (
         <ul className="space-y-3">

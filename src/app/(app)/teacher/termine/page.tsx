@@ -12,6 +12,7 @@ import { removeTrialGuest, toggleTrialSampleListened } from "@/lib/trial-actions
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { formatZonedDateTime } from "@/lib/schedule-time";
 import { ACTION_BUTTON, PageHeader } from "@/components/page-header";
+import { SegmentedNav } from "@/components/segmented-nav";
 
 export const metadata = { title: "Termine" };
 export const dynamic = "force-dynamic";
@@ -82,23 +83,13 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
       <TimeZoneNotice timeZone={timeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
 
       {/* Umschalter kommende / vergangene Termine, direkt ueber den Listen */}
-      <nav aria-label="Zeitraum" className="inline-flex border border-brand-300 bg-white text-sm">
-        {(
-          [
-            ["/teacher/termine", "Kommende", !past],
-            ["/teacher/termine?zeit=vergangen", "Vergangene (60 Tage)", past],
-          ] as const
-        ).map(([href, label, active]) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={`px-4 py-2 font-medium ${active ? "bg-azure-800 text-white" : "text-brand-700 hover:bg-brand-50"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <SegmentedNav
+        label="Zeitraum"
+        options={[
+          { href: "/teacher/termine", label: "Kommende", active: !past },
+          { href: "/teacher/termine?zeit=vergangen", label: "Vergangene (60 Tage)", active: past },
+        ]}
+      />
 
       <section aria-labelledby="kurstermine" className="space-y-3">
         <h2 id="kurstermine" className="font-semibold text-azure-800">
