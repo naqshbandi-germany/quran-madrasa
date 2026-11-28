@@ -1,6 +1,6 @@
 "use server";
 
-import { AgeGroup } from "@prisma/client";
+import { AgeGroup, QuranStage } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -8,7 +8,10 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import type { ActionResult } from "@/lib/account-actions";
 import { validateParticipant } from "@/lib/participant-rules";
+import { audienceKey, isStage, parseAudience, retitle, STAGE_LABELS, type Stage } from "@/lib/course-stage";
+import { sendCoursePromotedNotice } from "@/lib/notification-email";
 import { prisma } from "@/lib/prisma";
+import { removeUpcomingSeriesSessions } from "@/lib/series";
 import { deleteZoomMeeting } from "@/lib/zoom";
 
 // Aktionen der Kursverwaltung (Reiter Teilnehmer, Nachrichten, Einstellungen). Lehrkraefte
@@ -42,11 +45,6 @@ function revalidateCourse(courseId: string, slug: string) {
 
 // --- Einstellungen -------------------------------------------------------------------------
 
-const optionalText = z
-  .string()
-  .optional()
-  .transform((v) => (v && v.trim() !== "" ? v.trim() : null));
-
 // "JJJJ-MM-TT" aus <input type="date">; leer = nicht gesetzt.
 const optionalDate = z
   .string()
@@ -59,7 +57,7 @@ const courseDetailsSchema = z.object({
   title: z.string().trim().min(3, "Der Titel braucht mindestens 3 Zeichen.").max(120, "Der Titel ist zu lang."),
   description: z.string().trim().min(10, "Die Beschreibung braucht mindestens 10 Zeichen."),
   category: z.string().trim().min(2, "Bitte gib eine Kategorie an."),
-  level: optionalText,
+  quranStage: z.nativeEnum(QuranStage).nullable(),
   ageGroups: z.array(z.nativeEnum(AgeGroup)).default([]),
   maxParticipants: z
     .string()
@@ -79,8 +77,8 @@ export async function updateCourseDetails(_prev: ActionResult, formData: FormDat
     title: text(formData, "title"),
     description: text(formData, "description"),
     category: text(formData, "category"),
-    level: text(formData, "level"),
-    ageGroups: formData.getAll("ageGroups"),
+    quranStage: text(formData, "quranStage") || null,
+    ageGroups: parseAudience(text(formData, "audience")),
     maxParticipants: text(formData, "maxParticipants"),
     startsOn: text(formData, "startsOn"),
     endsOn: text(formData, "endsOn"),
@@ -98,9 +96,78 @@ export async function updateCourseDetails(_prev: ActionResult, formData: FormDat
     return { ok: false, message: "Bitte prüfe die markierten Felder.", errors: { endsOn: "Das Ende liegt vor dem Beginn." } };
   }
 
-  await prisma.course.update({ where: { id: course.id }, data });
+  // Bei Quran-Kursen steht die Stufe auch als Text in "level" (Anzeige im Kursangebot).
+  await prisma.course.update({
+    where: { id: course.id },
+    data: { ...data, ...(data.quranStage ? { level: STAGE_LABELS[data.quranStage] } : {}) },
+  });
   revalidateCourse(course.id, course.slug);
   return { ok: true, message: "Gespeichert." };
+}
+
+// --- Aufsteigen lassen --------------------------------------------------------------------
+
+// Ganzen Kurs auf eine andere Stufe setzen (z. B. Einstufung -> Level 2, Level 2 -> Level 3). Der
+// Kurs behaelt Teilnehmer, Abos und Verlauf; Stufe und Titel aendern sich. Optional: wieder zur
+// Anmeldung oeffnen und neu starten (bisherige Terminserien enden, Kurs steht auf "Anmeldung
+// offen", eine neue Serie kann angelegt werden). Die Teilnehmer bekommen eine Mail.
+export async function promoteCourse(formData: FormData) {
+  const { course } = await requireCourseAccess(text(formData, "courseId"));
+  const back = (message: string, kind: "hinweis" | "fehler" = "hinweis"): never =>
+    redirect(`/teacher/courses/${course.id}/einstellungen?${kind}=${encodeURIComponent(message)}#aufsteigen`);
+
+  // "back" leitet um (wirft), die Pruefung darunter stellt sicher, dass stage gueltig ist.
+  const stage = text(formData, "stage") as Stage;
+  if (!isStage(stage)) back("Bitte die neue Stufe wählen.", "fehler");
+  if (stage === course.quranStage) back("Der Kurs ist bereits auf dieser Stufe.", "fehler");
+  const reopen = formData.get("reopen") === "on";
+  const restart = formData.get("restart") === "on";
+  const notify = formData.get("notify") === "on";
+
+  const audience = audienceKey(course.ageGroups);
+  const title = retitle(course.title, { stage: course.quranStage, audience }, { stage, audience });
+
+  let removed = 0;
+  if (restart) {
+    const seriesList = await prisma.sessionSeries.findMany({
+      where: { courseId: course.id },
+      include: { sessions: { where: { startsAt: { lte: new Date() } }, select: { id: true } } },
+    });
+    for (const series of seriesList) {
+      removed += await removeUpcomingSeriesSessions(series.id);
+      if (series.sessions.length > 0) {
+        const today = new Date();
+        await prisma.sessionSeries.update({
+          where: { id: series.id },
+          data: { lastDate: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) },
+        });
+        await prisma.scheduleSlot.deleteMany({ where: { seriesId: series.id } });
+      } else {
+        await prisma.sessionSeries.delete({ where: { id: series.id } });
+      }
+    }
+  }
+
+  await prisma.course.update({
+    where: { id: course.id },
+    data: {
+      quranStage: stage,
+      level: STAGE_LABELS[stage],
+      title,
+      ...(reopen ? { isPublished: true } : {}),
+      ...(restart ? { startedAt: null } : {}),
+    },
+  });
+  if (notify) await sendCoursePromotedNotice(course.id, course.title, STAGE_LABELS[stage]);
+
+  revalidateCourse(course.id, course.slug);
+  const parts = [`Der Kurs heißt jetzt „${title}“ (${STAGE_LABELS[stage]}).`];
+  if (restart) parts.push(`Bisherige Terminserien beendet${removed > 0 ? `, ${removed} kommende Stunden entfernt` : ""}. Lege im Reiter Sitzungen die neue Serie an und starte den Kurs.`);
+  if (reopen) parts.push("Der Kurs ist zur Anmeldung geöffnet.");
+  if (notify && (await prisma.enrollment.count({ where: { courseId: course.id } })) > 0) {
+    parts.push("Die Teilnehmer wurden per E-Mail informiert.");
+  }
+  back(parts.join(" "));
 }
 
 // --- Loeschen ------------------------------------------------------------------------------

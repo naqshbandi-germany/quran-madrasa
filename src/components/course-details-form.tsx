@@ -2,9 +2,9 @@
 
 import { useActionState } from "react";
 
+import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { DateField } from "@/components/date-time-fields";
 import type { ActionResult } from "@/lib/account-actions";
-import { AGE_GROUP_LABELS } from "@/lib/course-labels";
 import { updateCourseDetails } from "@/lib/course-manage-actions";
 
 const INPUT = "mt-1 w-full border border-brand-300 bg-white px-3 py-2";
@@ -15,8 +15,8 @@ export type CourseDetails = {
   title: string;
   description: string;
   category: string;
-  level: string;
-  ageGroups: string[];
+  quranStage: string;
+  audience: string;
   maxParticipants: string;
   startsOn: string;
   endsOn: string;
@@ -31,19 +31,17 @@ export function CourseDetailsForm({ course }: { course: CourseDetails }) {
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
       <input type="hidden" name="courseId" value={course.id} />
-      <label className="text-sm font-medium text-brand-700 sm:col-span-2">
-        Name des Kurses
-        <input name="title" required defaultValue={course.title} className={`${INPUT} text-base`} />
-        {error("title")}
-      </label>
+      <CourseIdentityFields
+        defaultTitle={course.title}
+        defaultStage={course.quranStage}
+        defaultAudience={course.audience}
+        titleError={state.errors?.title}
+        inputClass={INPUT}
+      />
       <label className="text-sm font-medium text-brand-700">
         Kategorie
         <input name="category" required defaultValue={course.category} className={INPUT} />
         {error("category")}
-      </label>
-      <label className="text-sm font-medium text-brand-700">
-        Level (optional)
-        <input name="level" defaultValue={course.level} placeholder="z. B. Level 1" className={INPUT} />
       </label>
       <div className="text-sm font-medium text-brand-700">
         <label htmlFor="kurs-startsOn">Laufzeit von</label>
@@ -72,17 +70,6 @@ export function CourseDetailsForm({ course }: { course: CourseDetails }) {
         </span>
         {error("maxParticipants")}
       </label>
-      <fieldset className="text-sm text-brand-700">
-        <legend className="font-medium">Altersgruppe</legend>
-        <div className="mt-2 flex flex-wrap gap-4">
-          {Object.entries(AGE_GROUP_LABELS).map(([value, label]) => (
-            <label key={value} className="flex items-center gap-1.5">
-              <input type="checkbox" name="ageGroups" value={value} defaultChecked={course.ageGroups.includes(value)} />
-              {label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
       <label className="text-sm font-medium text-brand-700 sm:col-span-2">
         Beschreibung
         <textarea name="description" required rows={6} defaultValue={course.description} className={INPUT} />

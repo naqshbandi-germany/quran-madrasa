@@ -127,6 +127,22 @@ export async function sendSeriesChangeNotice(courseId: string, termine: string) 
   }
 }
 
+// Kurs aufgestiegen (z. B. Einstufung -> Level 2): einmal an alle Teilnehmer.
+export async function sendCoursePromotedNotice(courseId: string, oldTitle: string, stage: string) {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    include: { enrollments: { include: enrollmentInclude } },
+  });
+  if (!course || course.enrollments.length === 0) return;
+  const render = await emailRenderer("course_promoted");
+  for (const recipient of groupRecipients(course.enrollments)) {
+    await sendSafely(
+      recipient.email,
+      render({ name: recipient.greetingName, kurs_alt: oldTitle, kurs: course.title, stufe: stage, link: `${getAppUrl()}/dashboard` }),
+    );
+  }
+}
+
 // Stripe konnte eine Abo-Zahlung nicht einziehen: Konto-Inhaber bitten, die Zahlungsdaten zu
 // pruefen. Stripe versucht es selbst noch einige Male (Einstellung im Stripe-Dashboard).
 export async function sendPaymentFailedNotice(stripeCustomerId: string, courseId: string | null) {

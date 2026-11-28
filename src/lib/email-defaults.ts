@@ -220,6 +220,30 @@ export const EMAIL_TEMPLATES = {
       footer: ENROLLED_FOOTER,
     },
   },
+  course_promoted: {
+    label: "Kurs steigt auf",
+    group: "Kurs und Termine",
+    description: "Wenn die Lehrkraft einen Kurs aufsteigen lässt (z. B. von der Einstufung auf Level 2), an alle Teilnehmer.",
+    placeholders: [
+      NAME,
+      { key: "kurs_alt", label: "Bisheriger Titel des Kurses", example: "Quran-Einstufung (Testgruppe 2)" },
+      { key: "kurs", label: "Neuer Titel des Kurses", example: "Quran Level 2 (Testgruppe 2)" },
+      { key: "stufe", label: "Neue Stufe", example: "Level 2" },
+      KURS_LINK,
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: 'Euer Kurs geht weiter: "{{kurs}}"',
+      body: [
+        GREETING,
+        "euer Kurs **{{kurs_alt}}** steigt auf: Er geht jetzt als **{{kurs}}** ({{stufe}}) weiter.",
+        "Für dich ändert sich sonst nichts. Die Termine siehst du wie gewohnt in deinem Konto.",
+      ].join("\n\n"),
+      buttonLabel: "Zu meinen Kursen",
+      footer: ENROLLED_FOOTER,
+    },
+  },
   teacher_reminder_1h: {
     label: "Erinnerung an die Lehrkraft",
     group: "Kurs und Termine",
