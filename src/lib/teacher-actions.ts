@@ -1,12 +1,13 @@
 "use server";
 
-import { AgeGroup, ClassroomType, QuranStage, type Prisma } from "@prisma/client";
+import { AgeGroup, ClassroomType, QuranStage, Role, type Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/auth";
 import { createClassroomMeeting } from "@/lib/classroom";
+import { generateAccessCode } from "@/lib/course-access";
 import { parseAudience, STAGE_LABELS } from "@/lib/course-stage";
 import { sendSessionChangeNotice } from "@/lib/notification-email";
 import { prisma } from "@/lib/prisma";
@@ -40,7 +41,7 @@ const createCourseSchema = z.object({
   category: z.string().min(2),
   quranStage: z.nativeEnum(QuranStage).nullable(),
   ageGroups: z.array(z.nativeEnum(AgeGroup)).default([]),
-  priceCents: z.coerce.number().int().positive(),
+  priceCents: z.coerce.number().int().min(0),
   // leer = unbegrenzt
   maxParticipants: z
     .string()
@@ -51,6 +52,21 @@ const createCourseSchema = z.object({
 
 export async function createCourse(formData: FormData) {
   const session = await requireTeacher();
+  const isAdmin = session.user.role === "ADMIN";
+
+  // Admins waehlen die Lehrkraft aus; Lehrkraefte legen Kurse immer fuer sich selbst an.
+  let teacherId = session.user.id;
+  const chosen = String(formData.get("teacherId") ?? "");
+  if (isAdmin && chosen) {
+    const teacher = await prisma.user.findFirst({
+      where: { id: chosen, role: { in: [Role.TEACHER, Role.ADMIN] } },
+      select: { id: true },
+    });
+    if (!teacher) throw new Error("Diese Lehrkraft gibt es nicht.");
+    teacherId = teacher.id;
+  }
+  // Admins koennen den Kurs gleich verstecken (Testgruppen), dann gibt es einen geheimen Link.
+  const isHidden = isAdmin && formData.get("isHidden") === "on";
 
   const parsed = createCourseSchema.parse({
     title: formData.get("title"),
@@ -67,8 +83,9 @@ export async function createCourse(formData: FormData) {
     data: {
       ...parsed,
       level: parsed.quranStage ? STAGE_LABELS[parsed.quranStage] : null,
-      teacherId: session.user.id,
+      teacherId,
       isPublished: false,
+      ...(isHidden ? { isHidden: true, accessCode: generateAccessCode() } : {}),
     },
   });
 

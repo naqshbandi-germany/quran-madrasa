@@ -14,23 +14,43 @@ import { prisma } from "@/lib/prisma";
 import { createCourse, togglePublish } from "@/lib/teacher-actions";
 import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
+import { JumpToButton } from "@/components/jump-to-button";
+import { PageHeader } from "@/components/page-header";
+import { SegmentedNav } from "@/components/segmented-nav";
+import { courseStatus, type CourseStatus } from "@/lib/course-status";
 
 export const metadata = { title: "Kurse" };
 export const dynamic = "force-dynamic";
+
+const STATUS_FILTERS: { key: string; label: string; status?: CourseStatus }[] = [
+  { key: "", label: "Alle" },
+  { key: "laufend", label: "Laufende", status: "RUNNING" },
+  { key: "anmeldung", label: "Anmeldungsphase", status: "OPEN" },
+  { key: "entwurf", label: "Entwurf", status: "DRAFT" },
+];
 
 // Kursliste: Lehrkraefte sehen ihre eigenen Kurse, Admins alle (mit Preis, Plaetzen und
 // Sichtbarkeit). Darunter das Formular fuer einen neuen Kurs.
 export default async function CoursesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ geloescht?: string; loeschen?: string }>;
+  searchParams: Promise<{ geloescht?: string; loeschen?: string; status?: string }>;
 }) {
-  const { geloescht, loeschen } = await searchParams;
+  const { geloescht, loeschen, status } = await searchParams;
   const session = await auth();
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
 
-  const courses = await prisma.course.findMany({
+  // Admins waehlen beim Anlegen die Lehrkraft aus.
+  const teachers = isAdmin
+    ? await prisma.user.findMany({
+        where: { role: { in: ["TEACHER", "ADMIN"] } },
+        orderBy: [{ role: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, muslimName: true, role: true },
+      })
+    : [];
+
+  const allCourses = await prisma.course.findMany({
     where: isAdmin ? {} : { teacherId: session.user.id },
     orderBy: { createdAt: "desc" },
     include: {
@@ -39,16 +59,18 @@ export default async function CoursesPage({
     },
   });
 
+  // Filter nach Status (Laufende, Anmeldungsphase, Entwurf), wie der Umschalter bei Termine.
+  const filter = STATUS_FILTERS.find((f) => f.key === status) ?? STATUS_FILTERS[0];
+  const courses = filter.status ? allCourses.filter((c) => courseStatus(c) === filter.status) : allCourses;
+  const countOf = (s?: CourseStatus) => (s ? allCourses.filter((c) => courseStatus(c) === s).length : allCourses.length);
+
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-azure-800">Kurse</h1>
-        <p className="mt-1 text-sm text-brand-600">
-          {isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein
-          Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern,
-          Sitzungen, Nachrichten und Einstellungen.
-        </p>
-      </div>
+      <PageHeader
+        title="Kurse"
+        description={`${isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern, Sitzungen, Nachrichten und Einstellungen.`}
+        actions={<JumpToButton targetId="neuer-kurs">Neuen Kurs anlegen</JumpToButton>}
+      />
 
       {geloescht && (
         <p role="status" className="bg-green-50 px-4 py-3 text-sm text-green-900">
@@ -62,9 +84,19 @@ export default async function CoursesPage({
         </p>
       )}
 
+      <SegmentedNav
+        label="Status"
+        options={STATUS_FILTERS.map((f) => ({
+          href: f.key ? `/teacher/kurse?status=${f.key}` : "/teacher/kurse",
+          label: f.label,
+          active: f.key === filter.key,
+          count: countOf(f.status),
+        }))}
+      />
+
       {courses.length === 0 ? (
         <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">
-          Noch keine Kurse angelegt.
+          {allCourses.length === 0 ? "Noch keine Kurse angelegt." : "Keine Kurse mit diesem Status."}
         </p>
       ) : (
         <ul className="space-y-3">
@@ -231,12 +263,34 @@ export default async function CoursesPage({
         </ul>
       )}
 
-      <section className="border border-gold-400/40 bg-white p-5">
+      <section id="neuer-kurs" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-4 font-semibold text-azure-800">
           Neuen Kurs anlegen
         </h2>
         <form action={createCourse} className="grid gap-3 sm:grid-cols-2">
           <CourseIdentityFields inputClass="mt-1 w-full border border-brand-300 bg-white px-3 py-2" />
+          {isAdmin && (
+            <label className="text-sm font-medium text-brand-700">
+              Lehrkraft
+              <select name="teacherId" required defaultValue="" className="mt-1 w-full border border-brand-300 bg-white px-3 py-2">
+                <option value="" disabled>
+                  Lehrkraft wählen
+                </option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.muslimName ? `${t.name} (${t.muslimName})` : t.name}
+                    {t.role === "ADMIN" ? " – Admin" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {isAdmin && (
+            <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-brand-700">
+              <input type="checkbox" name="isHidden" />
+              Versteckt anlegen (nur über geheimen Link, z. B. Testgruppe)
+            </label>
+          )}
           <input
             name="slug"
             placeholder="url-slug (z.b. tadschwid-anfaenger)"

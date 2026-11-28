@@ -44,6 +44,13 @@ export default async function CourseSettingsPage({
   const { hinweis, fehler } = await searchParams;
   const { course, isAdmin } = await requireManagedCourse(id);
   const enrolled = await prisma.enrollment.count({ where: { courseId: id } });
+  const teachers = isAdmin
+    ? await prisma.user.findMany({
+        where: { role: { in: ["TEACHER", "ADMIN"] } },
+        orderBy: [{ role: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, muslimName: true, role: true },
+      })
+    : [];
   const secretLink = isAdmin && course.isHidden && course.accessCode ? `${getAppUrl()}/zugang/${course.accessCode}` : null;
 
   return (
@@ -82,7 +89,7 @@ export default async function CourseSettingsPage({
         <section aria-labelledby="preis" className={SECTION}>
           <div>
             <h2 id="preis" className="text-lg font-semibold text-azure-800">
-              Preis, Stripe und Sichtbarkeit
+              Lehrkraft, Preis, Stripe und Sichtbarkeit
             </h2>
             <p className="text-sm text-brand-600">Nur für Admins sichtbar.</p>
           </div>
@@ -108,11 +115,25 @@ export default async function CourseSettingsPage({
                 className={`${INPUT} font-mono`}
               />
             </label>
+            <label className="font-medium text-brand-700 sm:col-span-2">
+              Lehrkraft
+              <select name="teacherId" defaultValue={course.teacherId} className={`${INPUT} sm:w-1/2`}>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.muslimName ? `${t.name} (${t.muslimName})` : t.name}
+                    {t.role === "ADMIN" ? " – Admin" : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-brand-600">
+                Neue Stunden entstehen im Zoom-Konto der gewählten Lehrkraft. Schon angelegte Zoom-Meetings bleiben im Konto der bisherigen Lehrkraft.
+              </span>
+            </label>
             <label className="flex items-center gap-2 font-medium text-brand-700 sm:col-span-2">
               <input type="checkbox" name="isHidden" defaultChecked={course.isHidden} />
               Versteckt (nur über geheimen Link erreichbar)
             </label>
-            <button className="btn-primary px-5 py-2.5 sm:col-span-2 sm:w-fit">Preis und Sichtbarkeit speichern</button>
+            <button className="btn-primary px-5 py-2.5 sm:col-span-2 sm:w-fit">Speichern</button>
           </form>
           {secretLink && (
             <div className="border-t border-brand-200 pt-4 text-sm">

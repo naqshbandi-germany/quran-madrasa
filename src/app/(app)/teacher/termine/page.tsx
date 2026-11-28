@@ -11,6 +11,8 @@ import { formatReminderDate } from "@/lib/reminder-email";
 import { removeTrialGuest, toggleTrialSampleListened } from "@/lib/trial-actions";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { formatZonedDateTime } from "@/lib/schedule-time";
+import { ACTION_BUTTON, PageHeader } from "@/components/page-header";
+import { SegmentedNav } from "@/components/segmented-nav";
 
 export const metadata = { title: "Termine" };
 export const dynamic = "force-dynamic";
@@ -63,44 +65,31 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-azure-800">Termine</h1>
-          <p className="mt-1 text-sm text-brand-600">
-            {past ? "Termine der letzten 60 Tage." : "Kommende Kursstunden und Probestunden."}{" "}
-            {isAdmin ? "Alle Kurse." : "Deine Kurse."}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/teacher/termine/neu" className="btn-primary px-4 py-2">
-            Termin anlegen
-          </Link>
-          <Link href="/teacher/schueler/einladen" className="btn-primary px-4 py-2">
-            Zur Probestunde einladen
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Termine"
+        description={`${past ? "Termine der letzten 60 Tage." : "Kommende Kursstunden und Probestunden."} ${isAdmin ? "Alle Kurse." : "Deine Kurse."}`}
+        actions={
+          <>
+            <Link href="/teacher/termine/neu" className={ACTION_BUTTON}>
+              Termin anlegen
+            </Link>
+            <Link href="/teacher/schueler/einladen" className={ACTION_BUTTON}>
+              Zur Probestunde einladen
+            </Link>
+          </>
+        }
+      />
 
       <TimeZoneNotice timeZone={timeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
 
       {/* Umschalter kommende / vergangene Termine, direkt ueber den Listen */}
-      <nav aria-label="Zeitraum" className="inline-flex border border-brand-300 bg-white text-sm">
-        {(
-          [
-            ["/teacher/termine", "Kommende", !past],
-            ["/teacher/termine?zeit=vergangen", "Vergangene (60 Tage)", past],
-          ] as const
-        ).map(([href, label, active]) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={`px-4 py-2 font-medium ${active ? "bg-azure-800 text-white" : "text-brand-700 hover:bg-brand-50"}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <SegmentedNav
+        label="Zeitraum"
+        options={[
+          { href: "/teacher/termine", label: "Kommende", active: !past },
+          { href: "/teacher/termine?zeit=vergangen", label: "Vergangene (60 Tage)", active: past },
+        ]}
+      />
 
       <section aria-labelledby="kurstermine" className="space-y-3">
         <h2 id="kurstermine" className="font-semibold text-azure-800">
