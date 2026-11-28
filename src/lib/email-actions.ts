@@ -13,7 +13,7 @@ import { MAX_ATTACHMENT_TOTAL_BYTES, formatBytes, shouldSendAsLink } from "@/lib
 import { signedMediaPath } from "@/lib/media-links";
 import { materialEmailHtml } from "@/lib/material-email";
 import { prisma } from "@/lib/prisma";
-import { MATERIAL_EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import { EMAIL_FROM, MATERIAL_EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import { sampleRangeFromForm } from "@/lib/surahs";
 
 function text(formData: FormData, key: string) {
@@ -157,12 +157,20 @@ export async function sendCourseEmail(_prev: ActionResult, formData: FormData): 
                 links,
               }),
             };
-      await deliverEmail({
-        from: MATERIAL_EMAIL_FROM,
+      const email = {
         to: recipient.email,
         ...content,
         attachments: attachments.length > 0 ? attachments : undefined,
-      });
+      };
+      try {
+        await deliverEmail({ from: MATERIAL_EMAIL_FROM, ...email });
+      } catch (err) {
+        // Lehnt der Mail-Dienst den Material-Absender ab (z. B. Domain nicht bestaetigt), mit dem
+        // normalen Absender erneut versuchen, der auch fuer die Erinnerungen verwendet wird.
+        if (MATERIAL_EMAIL_FROM === EMAIL_FROM || !/from|domain|sender/i.test(String((err as Error)?.message))) throw err;
+        console.error("Material-Absender abgelehnt, Versand mit dem Standard-Absender:", err);
+        await deliverEmail({ from: EMAIL_FROM, ...email });
+      }
     } catch (err) {
       console.error(`Kurs-E-Mail an ${recipient.email} fehlgeschlagen:`, err);
       failed.push(recipient.email);
