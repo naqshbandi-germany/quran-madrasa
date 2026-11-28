@@ -3,6 +3,7 @@ import { InviteForm } from "@/components/invite-form";
 import { inviteStaff, resendStaffInvite } from "@/lib/invite-actions";
 import { prisma } from "@/lib/prisma";
 import { JumpToButton } from "@/components/jump-to-button";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Admins" };
 export const dynamic = "force-dynamic";
@@ -19,10 +20,11 @@ export default async function AdminAdminsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h1 className="text-2xl font-bold text-azure-800">Admins</h1>
-        <JumpToButton targetId="admin-einladen">Admin einladen</JumpToButton>
-      </div>
+      <PageHeader
+        title="Admins"
+        description="Alle Konten mit Zugang zum Admin-Bereich."
+        actions={<JumpToButton targetId="admin-einladen">Admin einladen</JumpToButton>}
+      />
 
       <section aria-label="Admin-Konten" className="border border-gold-400/40 bg-white p-5">
         <ul className="space-y-2">

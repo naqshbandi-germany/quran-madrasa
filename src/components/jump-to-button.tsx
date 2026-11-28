@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon } from "@/components/icons";
+import { ACTION_BUTTON } from "@/components/page-header";
 
 // Knopf oben rechts auf Verwaltungsseiten ("Neuen Kurs anlegen" o. Ae.), der zum Formular weiter
 // unten springt: scrollt weich hin, klappt ein <details> auf und setzt den Cursor ins erste
@@ -24,9 +24,8 @@ export function JumpToButton({ targetId, children }: { targetId: string; childre
           field?.focus({ preventScroll: true });
         }, 400);
       }}
-      className="btn-primary inline-flex items-center gap-1.5 whitespace-nowrap px-4 py-2 text-sm"
+      className={ACTION_BUTTON}
     >
-      <PlusIcon />
       {children}
     </a>
   );

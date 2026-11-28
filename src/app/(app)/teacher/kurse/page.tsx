@@ -15,6 +15,7 @@ import { createCourse, togglePublish } from "@/lib/teacher-actions";
 import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { JumpToButton } from "@/components/jump-to-button";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Kurse" };
 export const dynamic = "force-dynamic";
@@ -51,17 +52,11 @@ export default async function CoursesPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-azure-800">Kurse</h1>
-          <p className="mt-1 text-sm text-brand-600">
-            {isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein
-            Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern,
-            Sitzungen, Nachrichten und Einstellungen.
-          </p>
-        </div>
-        <JumpToButton targetId="neuer-kurs">Neuen Kurs anlegen</JumpToButton>
-      </div>
+      <PageHeader
+        title="Kurse"
+        description={`${isAdmin ? "Alle Kurse aller Lehrkräfte." : "Deine Kurse."} Ein Klick auf den Namen öffnet die Kursverwaltung mit Teilnehmern, Sitzungen, Nachrichten und Einstellungen.`}
+        actions={<JumpToButton targetId="neuer-kurs">Neuen Kurs anlegen</JumpToButton>}
+      />
 
       {geloescht && (
         <p role="status" className="bg-green-50 px-4 py-3 text-sm text-green-900">

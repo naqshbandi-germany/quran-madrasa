@@ -11,6 +11,7 @@ import { formatReminderDate } from "@/lib/reminder-email";
 import { removeTrialGuest, toggleTrialSampleListened } from "@/lib/trial-actions";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { formatZonedDateTime } from "@/lib/schedule-time";
+import { ACTION_BUTTON, PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Termine" };
 export const dynamic = "force-dynamic";
@@ -63,23 +64,20 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-azure-800">Termine</h1>
-          <p className="mt-1 text-sm text-brand-600">
-            {past ? "Termine der letzten 60 Tage." : "Kommende Kursstunden und Probestunden."}{" "}
-            {isAdmin ? "Alle Kurse." : "Deine Kurse."}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3 text-sm">
-          <Link href="/teacher/termine/neu" className="btn-primary px-4 py-2">
-            Termin anlegen
-          </Link>
-          <Link href="/teacher/schueler/einladen" className="btn-primary px-4 py-2">
-            Zur Probestunde einladen
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Termine"
+        description={`${past ? "Termine der letzten 60 Tage." : "Kommende Kursstunden und Probestunden."} ${isAdmin ? "Alle Kurse." : "Deine Kurse."}`}
+        actions={
+          <>
+            <Link href="/teacher/termine/neu" className={ACTION_BUTTON}>
+              Termin anlegen
+            </Link>
+            <Link href="/teacher/schueler/einladen" className={ACTION_BUTTON}>
+              Zur Probestunde einladen
+            </Link>
+          </>
+        }
+      />
 
       <TimeZoneNotice timeZone={timeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
 
