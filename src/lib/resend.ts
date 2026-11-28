@@ -15,14 +15,28 @@ export function getResend() {
   return resendInstance;
 }
 
+// Absender aus einer Umgebungsvariable: Anfuehrungszeichen am Rand und Leerzeichen werden
+// entfernt. Passt der Wert danach nicht zu "adresse@domain" oder "Name <adresse@domain>", gilt er
+// als nicht gesetzt (mit Hinweis im Log), damit der Versand nicht am Format scheitert.
+function cleanSender(value: string | undefined) {
+  const cleaned = (value ?? "").trim().replace(/^["'“„]+|["'”“]+$/g, "").trim();
+  if (!cleaned) return "";
+  const valid = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(cleaned) || /^[^<>]+ <[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>$/.test(cleaned);
+  if (!valid) {
+    console.error(`Ungültiger Absender in der Umgebung ("${cleaned}"), es gilt der Standard-Absender.`);
+    return "";
+  }
+  return cleaned;
+}
+
 // z.B. "Islam unter Freunden <meeting@islamunterfreunden.de>" - die Domain muss bei
 // Resend verifiziert sein (siehe README).
-export const EMAIL_FROM = process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev";
+export const EMAIL_FROM = cleanSender(process.env.RESEND_FROM_EMAIL) || "onboarding@resend.dev";
 
 // Eigener Absender fuer Kursmaterial-Mails vom Lehrer an die Kursteilnehmer, getrennt
 // von EMAIL_FROM (automatische Sitzungs-Erinnerungen), damit Schueler beide Arten von
 // Mails unterscheiden koennen. Faellt auf EMAIL_FROM zurueck, falls nicht gesetzt.
-export const MATERIAL_EMAIL_FROM = process.env.RESEND_MATERIAL_FROM_EMAIL || EMAIL_FROM;
+export const MATERIAL_EMAIL_FROM = cleanSender(process.env.RESEND_MATERIAL_FROM_EMAIL) || EMAIL_FROM;
 
 type OutgoingEmail = {
   from: string;
