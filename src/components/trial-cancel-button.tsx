@@ -3,6 +3,8 @@
 import { useActionState, useRef } from "react";
 
 import { EmailPreview } from "@/components/email-preview";
+import { BanIcon } from "@/components/icons";
+import { ROW_ACTION_DANGER } from "@/components/row-action";
 import type { EditableEmail } from "@/lib/email-templates";
 import { cancelTrial, type CancelTrialState } from "@/lib/trial-actions";
 
@@ -25,11 +27,8 @@ export function TrialCancelButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => dialogRef.current?.showModal()}
-        className="font-medium text-red-700 underline"
-      >
+      <button type="button" onClick={() => dialogRef.current?.showModal()} className={ROW_ACTION_DANGER}>
+        <BanIcon />
         Absagen
       </button>
       <dialog

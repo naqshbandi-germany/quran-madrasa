@@ -2,7 +2,9 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { ConfirmButton } from "@/components/confirm-button";
-import { RowToggle } from "@/components/row-toggle";
+import { ClipboardCheckIcon, ExternalLinkIcon, TrashIcon, UserPlusIcon } from "@/components/icons";
+import { ROW_ACTION, ROW_ACTION_DANGER, ROW_ACTIONS, RowActionLink } from "@/components/row-action";
+import { RowToggle, RowToggleText } from "@/components/row-toggle";
 import { CopyButton } from "@/components/copy-button";
 import { TimeZoneNotice } from "@/components/time-zone-notice";
 import { TrialCancelButton } from "@/components/trial-cancel-button";
@@ -128,15 +130,17 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                     <td className={TD}>{s.title}</td>
                     {isAdmin && <td className={TD}>{s.course.teacher.name}</td>}
                     <td className={TD}>{s.course._count.enrollments}</td>
-                    <td className={`${TD} whitespace-nowrap text-right`}>
-                      {s.joinUrl && !past && (
-                        <a href={s.joinUrl} target="_blank" rel="noopener noreferrer" className="mr-3 font-medium text-brand-700 underline">
-                          Raum öffnen
-                        </a>
-                      )}
-                      <Link href={`/teacher/courses/${s.course.id}/sitzungen/${s.id}`} className="font-medium text-brand-700 underline">
-                        Auswerten
-                      </Link>
+                    <td className={TD}>
+                      <div className={ROW_ACTIONS}>
+                        {s.joinUrl && !past && (
+                          <RowActionLink href={s.joinUrl} external icon={<ExternalLinkIcon />}>
+                            Raum öffnen
+                          </RowActionLink>
+                        )}
+                        <RowActionLink href={`/teacher/courses/${s.course.id}/sitzungen/${s.id}`} icon={<ClipboardCheckIcon />}>
+                          Auswerten
+                        </RowActionLink>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -162,6 +166,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
             <table className="w-full text-left text-sm">
               <thead className="border-b border-brand-200 bg-brand-50 text-brand-700">
                 <tr>
+                  <th scope="col" className="w-8 py-2 pl-4"><span className="sr-only">Details</span></th>
                   <th scope="col" className={TH}>Datum und Uhrzeit</th>
                   <th scope="col" className={TH}>Kurs</th>
                   {isAdmin && <th scope="col" className={TH}>Lehrkraft</th>}
@@ -179,6 +184,9 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                   // Je Probestunde ein tbody: Uebersichtszeile und aufklappbare Detailzeile.
                   <tbody key={t.id} className="border-b border-brand-200 last:border-b-0">
                     <tr className={t.canceledAt ? "text-brand-500" : undefined}>
+                      <td className="py-3 pl-4 align-top">
+                        <RowToggle targetId={detailsId} />
+                      </td>
                       <td className={`${TD} whitespace-nowrap`}>
                         <span className={t.canceledAt ? "line-through" : undefined}>{when(t.startsAt)}</span>
                         <span className="block text-xs text-brand-600">
@@ -195,7 +203,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                         {t.guests.length === 0 ? (
                           <span className="text-brand-600">Noch niemand</span>
                         ) : (
-                          t.guests.map((g) => g.name).join(", ")
+                          <RowToggleText targetId={detailsId}>{t.guests.map((g) => g.name).join(", ")}</RowToggleText>
                         )}
                         {(requested > 0 || newSamples > 0) && (
                           <span className="mt-1 block text-xs text-brand-600">
@@ -208,13 +216,13 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                           </span>
                         )}
                       </td>
-                      <td className={`${TD} whitespace-nowrap text-right`}>
-                        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                      <td className={TD}>
+                        <div className={ROW_ACTIONS}>
                           {active && (
                             <>
-                              <a href={t.joinUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">
+                              <RowActionLink href={t.joinUrl} external icon={<ExternalLinkIcon />}>
                                 Raum öffnen
-                              </a>
+                              </RowActionLink>
                               <TrialMoveButton
                                 trialId={t.id}
                                 startsAt={toZonedInputValue(t.startsAt, timeZone)}
@@ -234,28 +242,27 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                               />
                             </>
                           )}
-                          <RowToggle targetId={detailsId} />
                         </div>
                       </td>
                     </tr>
                     <tr id={detailsId} hidden className="bg-brand-50/60">
-                      <td colSpan={isAdmin ? 5 : 4} className="px-4 pb-4 pt-1">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-brand-200 py-2 text-sm">
+                      <td colSpan={isAdmin ? 6 : 5} className="px-4 pb-4 pl-12 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 border-b border-brand-200 py-2 text-sm">
                           {!t.canceledAt && t.guests.length > 0 && (
-                            <Link
+                            <RowActionLink
                               href={`/teacher/schueler/einladen?gaeste=${t.id}`}
-                              className="font-medium text-brand-700 underline"
+                              icon={<UserPlusIcon />}
                               title="Die Gäste dieser Probestunde zur Anmeldung im Kurs einladen"
                             >
                               Gäste zum Kurs einladen
-                            </Link>
+                            </RowActionLink>
                           )}
                           {active && (
                             <>
-                              <Link href={`/teacher/schueler/einladen?probestunde=${t.id}`} className="font-medium text-brand-700 underline">
+                              <RowActionLink href={`/teacher/schueler/einladen?probestunde=${t.id}`} icon={<UserPlusIcon />}>
                                 Weitere einladen
-                              </Link>
-                              <CopyButton text={t.joinUrl} label="Link zum Raum kopieren" />
+                              </RowActionLink>
+                              <CopyButton text={t.joinUrl} label="Link zum Raum kopieren" className={ROW_ACTION} />
                             </>
                           )}
                         </div>
@@ -318,8 +325,9 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                                 <ConfirmButton
                                   message={`${g.name}${g.email ? ` (${g.email})` : ""} aus der Probestunde am ${when(t.startsAt)} entfernen? Eine Hörprobe wird mitgelöscht. Der Gast bekommt keine Nachricht.`}
                                   aria-label={`${g.name} entfernen`}
-                                  className="text-xs text-red-700 underline hover:text-red-800"
+                                  className={ROW_ACTION_DANGER}
                                 >
+                                  <TrashIcon />
                                   Aus der Probestunde entfernen
                                 </ConfirmButton>
                               </form>

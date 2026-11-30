@@ -350,7 +350,7 @@ export default async function CourseSessionsPage({
             })}
           </ul>
         )}
-        <details id="neue-serie" className={`${BOX} scroll-mt-6`} open={seriesList.length === 0}>
+        <details id="neue-serie" className={`${BOX} max-w-4xl scroll-mt-6`} open={seriesList.length === 0}>
           <summary className="cursor-pointer font-semibold text-azure-800">Neue Terminserie</summary>
           <div className="mt-4">
             <SeriesForm
@@ -409,7 +409,7 @@ export default async function CourseSessionsPage({
           </details>
         )}
 
-        <details id="neue-stunde" className={`${BOX} scroll-mt-6`}>
+        <details id="neue-stunde" className={`${BOX} max-w-4xl scroll-mt-6`}>
           <summary className="cursor-pointer font-semibold text-azure-800">Einzelne Stunde anlegen</summary>
           <p className="mb-3 mt-2 text-sm text-brand-600">
             Für Zusatz- oder Ersatztermine außerhalb einer Serie. Ohne eigenen Link wird automatisch {meetingDescription}{" "}

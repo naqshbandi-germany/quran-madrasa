@@ -3,6 +3,8 @@
 import { useActionState, useRef, useState } from "react";
 
 import { DateTimeField } from "@/components/date-time-fields";
+import { CalendarIcon } from "@/components/icons";
+import { ROW_ACTION } from "@/components/row-action";
 import { moveTrial, type MoveTrialState } from "@/lib/trial-actions";
 
 // Probestunde verschieben: Fenster mit neuem Datum, Uhrzeit und Dauer. Die Gaeste bekommen eine
@@ -28,7 +30,8 @@ export function TrialMoveButton({
 
   return (
     <>
-      <button type="button" onClick={() => dialogRef.current?.showModal()} className="font-medium text-brand-700 underline">
+      <button type="button" onClick={() => dialogRef.current?.showModal()} className={ROW_ACTION}>
+        <CalendarIcon />
         Verschieben
       </button>
       <dialog

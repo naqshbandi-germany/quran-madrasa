@@ -54,7 +54,7 @@ export default async function CourseSettingsPage({
   const secretLink = isAdmin && course.isHidden && course.accessCode ? `${getAppUrl()}/zugang/${course.accessCode}` : null;
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-4xl space-y-8">
       {fehler && (
         <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
           {fehler}

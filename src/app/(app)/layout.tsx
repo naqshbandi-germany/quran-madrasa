@@ -96,14 +96,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
-          <div className="mx-auto flex max-w-5xl items-center px-4 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-4 sm:px-8">
             <AppBreadcrumbs names={crumbNames} />
           </div>
         </header>
 
         <main className="flex-1 px-4 py-8 sm:px-8 sm:py-10">
-          {/* Feste Maximalbreite: Zeilen bleiben kurz, Aktionen liegen nah am Text */}
-          <div className="mx-auto max-w-5xl">{children}</div>
+          {/* Listen und Tabellen nutzen die ganze Breite; Formulare begrenzen ihre Breite selbst (max-w-4xl). */}
+          <div className="mx-auto max-w-screen-2xl">{children}</div>
         </main>
       </div>
     </div>

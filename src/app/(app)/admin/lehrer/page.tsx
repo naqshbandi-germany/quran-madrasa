@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { TIME_ZONE_OPTIONS, teacherTimeZone } from "@/lib/time-zones";
 import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
+import { TrashIcon } from "@/components/icons";
+import { ROW_ACTION_DANGER } from "@/components/row-action";
 
 export const metadata = { title: "Lehrer" };
 export const dynamic = "force-dynamic";
@@ -112,7 +114,8 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
                   </InviteForm>
                 </div>
                 <p className="mt-3 border-t border-brand-100 pt-3 text-sm">
-                  <Link href={`/admin/konten/${teacher.id}`} className="font-medium text-red-800 underline">
+                  <Link href={`/admin/konten/${teacher.id}`} className={ROW_ACTION_DANGER}>
+                    <TrashIcon />
                     Lehrer-Konto löschen …
                   </Link>{" "}
                   <span className="text-xs text-brand-600">
@@ -127,7 +130,7 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
         )}
       </section>
 
-      <section id="lehrer-einladen" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
+      <section id="lehrer-einladen" className="max-w-4xl scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-2 font-semibold text-azure-800">Lehrer einladen</h2>
         <p className="mb-3 text-sm text-brand-600">
           Die Person bekommt einen Link (7 Tage gültig, einmal nutzbar), über den sie ihr eigenes
