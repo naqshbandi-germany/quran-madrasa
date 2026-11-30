@@ -76,8 +76,8 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
             <Link href="/teacher/termine/neu" className={ACTION_BUTTON}>
               Termin anlegen
             </Link>
-            <Link href="/teacher/schueler/einladen" className={ACTION_BUTTON}>
-              Zur Probestunde einladen
+            <Link href="/teacher/schueler/einladen?art=probestunde" className={ACTION_BUTTON}>
+              Schüler einladen
             </Link>
           </>
         }
@@ -153,7 +153,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         {trials.length === 0 ? (
           <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">
             Keine Probestunden in diesem Zeitraum.{" "}
-            <Link href="/teacher/schueler/einladen" className="underline">
+            <Link href="/teacher/schueler/einladen?art=probestunde" className="underline">
               Jemanden zur Probestunde einladen
             </Link>
           </p>

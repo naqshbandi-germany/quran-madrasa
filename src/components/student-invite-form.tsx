@@ -1,6 +1,14 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import { DateTimeField } from "@/components/date-time-fields";
@@ -9,7 +17,11 @@ import { PencilIcon, XIcon } from "@/components/icons";
 import { SampleRangeFields } from "@/components/sample-range-fields";
 import { STUDENT_INVITE_HINTS } from "@/lib/email-defaults";
 import type { EditableEmail } from "@/lib/email-templates";
-import { inviteStudents, lookupInviteEmail, type StudentInviteState } from "@/lib/invite-actions";
+import {
+  inviteStudents,
+  lookupInviteEmail,
+  type StudentInviteState,
+} from "@/lib/invite-actions";
 import type { KnownInvitee } from "@/lib/invitees";
 import { SAMPLE_WHEN, sampleBlockHtml } from "@/lib/sample-block";
 
@@ -18,7 +30,12 @@ type Entry = { name: string; email: string; guestId?: string };
 
 // Probestunde, deren Gaeste sich in die Liste uebernehmen lassen (z. B. um sie danach zum Kurs
 // einzuladen).
-export type GuestSource = { id: string; courseId: string; label: string; guests: Entry[] };
+export type GuestSource = {
+  id: string;
+  courseId: string;
+  label: string;
+  guests: Entry[];
+};
 
 // Fertigen Text zum Weiterschicken vor dem Kopieren noch anpassen.
 function ShareText({ initial }: { initial: string }) {
@@ -61,6 +78,7 @@ export function StudentInviteForm({
   timeZoneHint,
   trials = [],
   initialTrialId = "",
+  initialMode = "kurs",
   emails,
   senderName,
   guestSources = [],
@@ -75,9 +93,17 @@ export function StudentInviteForm({
   // Hinweis, in welcher Zeitzone die Uhrzeit der Probestunde gilt, z. B. "deutsche Zeit".
   timeZoneHint?: string;
   // Kommende Probestunden, zu denen weitere Personen eingeladen werden koennen.
-  trials?: { id: string; courseId: string; courseTitle: string; when: string; label: string }[];
+  trials?: {
+    id: string;
+    courseId: string;
+    courseTitle: string;
+    when: string;
+    label: string;
+  }[];
   // Vorauswahl, z. B. ueber "Weitere einladen" unter "Termine".
   initialTrialId?: string;
+  // Art der Einladung beim Oeffnen: zum Kurs (Anmeldung) oder zur Probestunde.
+  initialMode?: "kurs" | "probestunde";
   // Texte der Mails fuer die Vorschau (eigene Vorlage bzw. allgemeiner Text)
   emails: { student_invite: EditableEmail; trial_invite: EditableEmail };
   // Name der einladenden Person ({{von}} in der Kurseinladung)
@@ -89,17 +115,25 @@ export function StudentInviteForm({
   // Probestunde, aus der die vorbelegten Gaeste stammen
   initialGuestSourceId?: string;
 }) {
-  const [state, formAction, pending] = useActionState<StudentInviteState, FormData>(inviteStudents, null);
+  const [state, formAction, pending] = useActionState<
+    StudentInviteState,
+    FormData
+  >(inviteStudents, null);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [free, setFree] = useState(false);
   const [sampleRange, setSampleRange] = useState<string | null>(null);
   const [guestNote, setGuestNote] = useState<string | null>(null);
   const [guestSourceId, setGuestSourceId] = useState(initialGuestSourceId);
   const [draft, setDraft] = useState<Entry>({ name: "", email: "" });
-  const [editing, setEditing] = useState<{ index: number; entry: Entry } | null>(null);
+  const [editing, setEditing] = useState<{
+    index: number;
+    entry: Entry;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedCourse, setSelectedCourse] = useState(initialCourseId);
-  const [trial, setTrial] = useState(Boolean(initialTrialId));
+  const [trial, setTrial] = useState(
+    Boolean(initialTrialId) || initialMode === "probestunde",
+  );
   // "neu" = neuen Termin anlegen, sonst die ID einer bestehenden Probestunde.
   const [trialChoice, setTrialChoice] = useState(initialTrialId || "neu");
   const [trialStartsAt, setTrialStartsAt] = useState("");
@@ -109,8 +143,12 @@ export function StudentInviteForm({
   const activeCourse = courseId ?? selectedCourse;
   // Ohne gewaehlten Kurs alle kommenden Probestunden anbieten (mit Kursname); die Auswahl
   // stellt dann den passenden Kurs ein.
-  const courseTrials = activeCourse ? trials.filter((t) => t.courseId === activeCourse) : trials;
-  const existingTrial = trial ? courseTrials.find((t) => t.id === trialChoice) : undefined;
+  const courseTrials = activeCourse
+    ? trials.filter((t) => t.courseId === activeCourse)
+    : trials;
+  const existingTrial = trial
+    ? courseTrials.find((t) => t.id === trialChoice)
+    : undefined;
 
   // Abgleich der eingetippten E-Mail-Adresse: bekannte Personen (Konto, Einladung, Probestunde)
   // werden angezeigt, damit niemand doppelt unter verschiedenen Namen eingeladen wird.
@@ -121,7 +159,9 @@ export function StudentInviteForm({
     if (!EMAIL_PATTERN.test(draftEmail) || lookupKey in known) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const result = await lookupInviteEmail(draftEmail, activeCourse).catch(() => null);
+      const result = await lookupInviteEmail(draftEmail, activeCourse).catch(
+        () => null,
+      );
       if (!cancelled) setKnown((k) => ({ ...k, [lookupKey]: result }));
     }, 400);
     return () => {
@@ -129,10 +169,16 @@ export function StudentInviteForm({
       clearTimeout(timer);
     };
   }, [draftEmail, activeCourse, lookupKey, known]);
-  const draftKnown = EMAIL_PATTERN.test(draftEmail) ? known[lookupKey] : undefined;
+  const draftKnown = EMAIL_PATTERN.test(draftEmail)
+    ? known[lookupKey]
+    : undefined;
 
   function validate(entry: Entry, exceptIndex = -1) {
-    const e: Entry = { ...entry, name: entry.name.trim(), email: entry.email.trim() };
+    const e: Entry = {
+      ...entry,
+      name: entry.name.trim(),
+      email: entry.email.trim(),
+    };
     if (!e.name && !e.email) return null;
     if (e.email && !EMAIL_PATTERN.test(e.email)) {
       setError(`„${e.email}“ ist keine gültige E-Mail-Adresse.`);
@@ -140,7 +186,10 @@ export function StudentInviteForm({
     }
     const duplicate =
       e.email &&
-      entries.some((x, i) => i !== exceptIndex && x.email.toLowerCase() === e.email.toLowerCase());
+      entries.some(
+        (x, i) =>
+          i !== exceptIndex && x.email.toLowerCase() === e.email.toLowerCase(),
+      );
     if (duplicate) {
       setError(`„${e.email}“ steht schon in der Liste.`);
       return null;
@@ -189,8 +238,12 @@ export function StudentInviteForm({
   function takeGuests(sourceId: string) {
     const source = guestSources.find((s) => s.id === sourceId);
     const own = entries.filter((e) => !e.guestId);
-    const known = new Set(own.map((e) => e.email.toLowerCase()).filter(Boolean));
-    const fresh = (source?.guests ?? []).filter((g) => !g.email || !known.has(g.email.toLowerCase()));
+    const known = new Set(
+      own.map((e) => e.email.toLowerCase()).filter(Boolean),
+    );
+    const fresh = (source?.guests ?? []).filter(
+      (g) => !g.email || !known.has(g.email.toLowerCase()),
+    );
     setEntries([...own, ...fresh]);
     setEditing(null);
     setGuestSourceId(source?.id ?? "");
@@ -214,10 +267,15 @@ export function StudentInviteForm({
     setGuestSourceId("");
     setGuestNote(null);
   }
-  const courseGuestSources = activeCourse ? guestSources.filter((s) => s.courseId === activeCourse) : guestSources;
+  const courseGuestSources = activeCourse
+    ? guestSources.filter((s) => s.courseId === activeCourse)
+    : guestSources;
 
   // Beim Abschicken zaehlt auch ein noch nicht mit Enter bestaetigter Eintrag.
-  const pendingDraft = draft.name.trim() || draft.email.trim() ? [{ name: draft.name.trim(), email: draft.email.trim() }] : [];
+  const pendingDraft =
+    draft.name.trim() || draft.email.trim()
+      ? [{ name: draft.name.trim(), email: draft.email.trim() }]
+      : [];
   const allEntries = [...entries, ...pendingDraft];
 
   // Selbst abschicken statt <form action>: Sonst setzt React das Formular nach jedem Absenden
@@ -226,7 +284,10 @@ export function StudentInviteForm({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setEditing(null);
-    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    const data = new FormData(
+      event.currentTarget,
+      (event.nativeEvent as SubmitEvent).submitter,
+    );
     startTransition(() => formAction(data));
   }
 
@@ -241,7 +302,7 @@ export function StudentInviteForm({
       setDraft({ name: "", email: "" });
       setResetKey((k) => k + 1);
       setSelectedCourse(initialCourseId);
-      setTrial(Boolean(initialTrialId));
+      setTrial(Boolean(initialTrialId) || initialMode === "probestunde");
       setTrialChoice(initialTrialId || "neu");
       setTrialStartsAt("");
       setSampleRequest(false);
@@ -262,7 +323,11 @@ export function StudentInviteForm({
     : undefined;
   const sampleHtml =
     sampleRequest && sampleRange
-      ? sampleBlockHtml(sampleRange, "#", trial ? SAMPLE_WHEN.trial : SAMPLE_WHEN.invitation)
+      ? sampleBlockHtml(
+          sampleRange,
+          "#",
+          trial ? SAMPLE_WHEN.trial : SAMPLE_WHEN.invitation,
+        )
       : "";
   const trialWhen = existingTrial
     ? existingTrial.when
@@ -271,7 +336,12 @@ export function StudentInviteForm({
       : "";
   const previewValues: Record<string, string> = {
     ...(firstName ? { name: firstName } : {}),
-    ...(previewCourse ? { kurs: previewCourse.title.replace(/ \(versteckt\)$/, ""), lehrer: previewCourse.teacherName } : {}),
+    ...(previewCourse
+      ? {
+          kurs: previewCourse.title.replace(/ \(versteckt\)$/, ""),
+          lehrer: previewCourse.teacherName,
+        }
+      : {}),
     von: senderName,
     hinweis: free ? STUDENT_INVITE_HINTS.free : STUDENT_INVITE_HINTS.paid,
     tage: "14",
@@ -284,6 +354,36 @@ export function StudentInviteForm({
   return (
     <div className="space-y-3">
       <form onSubmit={onSubmit} className="space-y-3">
+        {/* Art der Einladung: zum Kurs (Anmeldung) oder zur kostenlosen Probestunde */}
+        <div
+          role="radiogroup"
+          aria-label="Art der Einladung"
+          className="inline-flex border border-brand-300 bg-white text-sm"
+        >
+          {(
+            [
+              [false, "Zum Kurs einladen"],
+              [true, "Zur Probestunde einladen"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              role="radio"
+              aria-checked={trial === value}
+              onClick={() => setTrial(value)}
+              className={`px-4 py-2 font-medium ${trial === value ? "bg-azure-800 text-white" : "text-brand-700 hover:bg-brand-50"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {trial && <input type="hidden" name="trial" value="on" />}
+        <p className="text-xs text-brand-600">
+          {trial
+            ? "Kostenlose Probestunde mit Zoom-Link, ohne Konto. Die Gäste werden vorher erinnert und erscheinen unter „Termine“."
+            : "Der Link (14 Tage gültig) führt zur Anmeldung im Kurs; wer noch kein Konto hat, legt dabei eines an."}
+        </p>
         {courseId ? (
           <input type="hidden" name="courseId" value={courseId} />
         ) : (
@@ -295,7 +395,9 @@ export function StudentInviteForm({
               changeCourse(e.target.value);
               setTrialChoice("neu");
             }}
-            aria-label="Kurs" className={`${INPUT} w-full sm:w-auto`}>
+            aria-label="Kurs"
+            className={`${INPUT} w-full sm:w-auto`}
+          >
             <option value="" disabled>
               Kurs wählen …
             </option>
@@ -306,11 +408,17 @@ export function StudentInviteForm({
             ))}
           </select>
         )}
-        <input type="hidden" name="students" value={JSON.stringify(allEntries)} />
+        <input
+          type="hidden"
+          name="students"
+          value={JSON.stringify(allEntries)}
+        />
 
-        {courseGuestSources.length > 0 && (
+        {!trial && courseGuestSources.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-brand-800">
-            <label htmlFor="guest-source">Gäste einer Probestunde übernehmen:</label>
+            <label htmlFor="guest-source">
+              Gäste einer Probestunde übernehmen:
+            </label>
             <select
               id="guest-source"
               value={guestSourceId}
@@ -336,12 +444,20 @@ export function StudentInviteForm({
           <ul className="space-y-1" aria-label="Schüler, die eingeladen werden">
             {entries.map((entry, index) =>
               editing?.index === index ? (
-                <li key={index} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <li
+                  key={index}
+                  className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                >
                   <input
                     autoFocus
                     aria-label="Name bearbeiten"
                     value={editing.entry.name}
-                    onChange={(e) => setEditing({ index, entry: { ...editing.entry, name: e.target.value } })}
+                    onChange={(e) =>
+                      setEditing({
+                        index,
+                        entry: { ...editing.entry, name: e.target.value },
+                      })
+                    }
                     onKeyDown={(e) => onEnter(e, saveEdit)}
                     className={INPUT}
                   />
@@ -349,19 +465,35 @@ export function StudentInviteForm({
                     type="email"
                     aria-label="E-Mail-Adresse bearbeiten"
                     value={editing.entry.email}
-                    onChange={(e) => setEditing({ index, entry: { ...editing.entry, email: e.target.value } })}
+                    onChange={(e) =>
+                      setEditing({
+                        index,
+                        entry: { ...editing.entry, email: e.target.value },
+                      })
+                    }
                     onKeyDown={(e) => onEnter(e, saveEdit)}
                     className={INPUT}
                   />
-                  <button type="button" onClick={saveEdit} className="px-3 py-2 text-sm font-medium text-brand-700 underline">
+                  <button
+                    type="button"
+                    onClick={saveEdit}
+                    className="px-3 py-2 text-sm font-medium text-brand-700 underline"
+                  >
                     Übernehmen
                   </button>
                 </li>
               ) : (
-                <li key={index} className="flex items-center gap-2 px-1 py-1.5 text-sm text-brand-900">
+                <li
+                  key={index}
+                  className="flex items-center gap-2 px-1 py-1.5 text-sm text-brand-900"
+                >
                   <span className="min-w-0 flex-1 truncate">
-                    <span className="font-medium">{entry.name || "Ohne Namen"}</span>
-                    {entry.email && <span className="text-brand-600"> · {entry.email}</span>}
+                    <span className="font-medium">
+                      {entry.name || "Ohne Namen"}
+                    </span>
+                    {entry.email && (
+                      <span className="text-brand-600"> · {entry.email}</span>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -373,7 +505,9 @@ export function StudentInviteForm({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEntries((list) => list.filter((_, i) => i !== index))}
+                    onClick={() =>
+                      setEntries((list) => list.filter((_, i) => i !== index))
+                    }
                     aria-label={`${entry.name || entry.email} entfernen`}
                     className="rounded p-1.5 text-brand-600 hover:bg-red-50 hover:text-red-700"
                   >
@@ -388,8 +522,16 @@ export function StudentInviteForm({
         <div className="grid gap-2 sm:grid-cols-2">
           <input
             ref={draftNameRef}
-            aria-label={entries.length ? "Name eines weiteren Schülers" : "Name des Schülers"}
-            placeholder={entries.length ? "Weiteren Schüler einladen (Name)" : "Name des Schülers"}
+            aria-label={
+              entries.length
+                ? "Name eines weiteren Schülers"
+                : "Name des Schülers"
+            }
+            placeholder={
+              entries.length
+                ? "Weiteren Schüler einladen (Name)"
+                : "Name des Schülers"
+            }
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             onKeyDown={(e) => onEnter(e, addDraft)}
@@ -406,9 +548,14 @@ export function StudentInviteForm({
           />
         </div>
         {draftKnown && (
-          <div role="status" className="space-y-1 border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-950">
+          <div
+            role="status"
+            className="space-y-1 border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-950"
+          >
             <p>
-              <span className="font-semibold">Bereits bekannt: {draftKnown.name || draftKnown.email}</span>
+              <span className="font-semibold">
+                Bereits bekannt: {draftKnown.name || draftKnown.email}
+              </span>
               {draftKnown.hasAccount && " · hat ein Konto"}
               {draftKnown.enrolledHere && " · ist in diesem Kurs angemeldet"}
             </p>
@@ -420,22 +567,28 @@ export function StudentInviteForm({
               </ul>
             )}
             {draftKnown.enrolledHere && !trial && (
-              <p className="text-xs">Eine Einladung zur Anmeldung ist nicht nötig.</p>
+              <p className="text-xs">
+                Eine Einladung zur Anmeldung ist nicht nötig.
+              </p>
             )}
-            {draftKnown.inviteName && draftKnown.inviteName !== draft.name.trim() && (
-              <button
-                type="button"
-                onClick={() => setDraft({ ...draft, name: draftKnown.inviteName })}
-                className="text-xs font-medium text-orange-900 underline"
-              >
-                Name „{draftKnown.inviteName}“ übernehmen
-              </button>
-            )}
+            {draftKnown.inviteName &&
+              draftKnown.inviteName !== draft.name.trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({ ...draft, name: draftKnown.inviteName })
+                  }
+                  className="text-xs font-medium text-orange-900 underline"
+                >
+                  Name „{draftKnown.inviteName}“ übernehmen
+                </button>
+              )}
           </div>
         )}
         <p className="text-xs text-brand-600">
-          Mit Enter übernehmen, dann den nächsten Schüler eingeben. Für den Versand per E-Mail sind Name und
-          E-Mail nötig; für Links reicht der Name (oder gar nichts).
+          Mit Enter übernehmen, dann den nächsten Schüler eingeben. Für den
+          Versand per E-Mail sind Name und E-Mail nötig; für Links reicht der
+          Name (oder gar nichts).
         </p>
         {error && (
           <p role="alert" className="text-sm font-medium text-red-700">
@@ -443,19 +596,12 @@ export function StudentInviteForm({
           </p>
         )}
 
-        <div className="space-y-3 border border-brand-200 bg-brand-50 p-3">
-          <label className="flex items-center gap-2 text-sm font-medium text-brand-900">
-            <input
-              type="checkbox"
-              name="trial"
-              checked={trial}
-              onChange={(e) => setTrial(e.target.checked)}
-              className="h-4 w-4"
-            />
-            Zu einer kostenlosen Probestunde einladen (statt zur Anmeldung)
-          </label>
-          {trial && (
-            <div className="space-y-2 pl-6">
+        {trial && (
+          <div className="space-y-3 border border-brand-200 bg-brand-50 p-3">
+            <p className="text-sm font-medium text-brand-900">
+              Termin der Probestunde
+            </p>
+            <div className="space-y-2">
               {courseTrials.length > 0 && (
                 <label className="block text-sm text-brand-800">
                   Termin
@@ -464,7 +610,9 @@ export function StudentInviteForm({
                     value={trialChoice}
                     onChange={(e) => {
                       setTrialChoice(e.target.value);
-                      const picked = trials.find((t) => t.id === e.target.value);
+                      const picked = trials.find(
+                        (t) => t.id === e.target.value,
+                      );
                       if (picked && !courseId) changeCourse(picked.courseId);
                     }}
                     className={`${INPUT} mt-1 block`}
@@ -472,7 +620,8 @@ export function StudentInviteForm({
                     <option value="neu">Neuen Termin anlegen</option>
                     {courseTrials.map((t) => (
                       <option key={t.id} value={t.id}>
-                        Bestehende Probestunde: {activeCourse ? "" : `${t.courseTitle}, `}
+                        Bestehende Probestunde:{" "}
+                        {activeCourse ? "" : `${t.courseTitle}, `}
                         {t.label}
                       </option>
                     ))}
@@ -481,14 +630,17 @@ export function StudentInviteForm({
               )}
               {existingTrial ? (
                 <p className="text-xs text-brand-600">
-                  Die Eingeladenen kommen zur bestehenden Probestunde am {existingTrial.when} dazu und bekommen
-                  denselben Link zum Unterrichtsraum.
+                  Die Eingeladenen kommen zur bestehenden Probestunde am{" "}
+                  {existingTrial.when} dazu und bekommen denselben Link zum
+                  Unterrichtsraum.
                 </p>
               ) : (
                 <>
                   <div className="flex flex-wrap gap-3">
                     <div className="min-w-[20rem] text-sm text-brand-800">
-                      <label htmlFor="probestunde-date">Datum und Uhrzeit</label>
+                      <label htmlFor="probestunde-date">
+                        Datum und Uhrzeit
+                      </label>
                       <DateTimeField
                         name="trialStartsAt"
                         idPrefix="probestunde"
@@ -512,15 +664,18 @@ export function StudentInviteForm({
                     </label>
                   </div>
                   <p className="text-xs text-brand-600">
-                    Ein gemeinsamer Termin für alle Eingeladenen{timeZoneHint ? `, Uhrzeit in ${timeZoneHint}` : ""}. Die
-                    Eingeladenen brauchen kein Konto: Sie bekommen den Link zum Unterrichtsraum mit Kalendereintrag und werden
-                    einen Tag und eine Stunde vorher erinnert. Die Probestunde erscheint unter „Termine“.
+                    Ein gemeinsamer Termin für alle Eingeladenen
+                    {timeZoneHint ? `, Uhrzeit in ${timeZoneHint}` : ""}. Die
+                    Eingeladenen brauchen kein Konto: Sie bekommen den Link zum
+                    Unterrichtsraum mit Kalendereintrag und werden einen Tag und
+                    eine Stunde vorher erinnert. Die Probestunde erscheint unter
+                    „Termine“.
                   </p>
                 </>
               )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="space-y-2 border border-brand-200 bg-brand-50 p-3">
           <label className="flex items-center gap-2 text-sm font-medium text-brand-900">
@@ -535,12 +690,20 @@ export function StudentInviteForm({
           </label>
           {sampleRequest && (
             <div className="space-y-2 pl-6">
-              <SampleRangeFields key={resetKey} onRangeChange={setSampleRange} />
+              <SampleRangeFields
+                key={resetKey}
+                onRangeChange={setSampleRange}
+              />
               <p className="text-xs text-brand-600">
-                Jeder Eingeladene bekommt einen persönlichen Link, über den er den Abschnitt aufnimmt oder hochlädt, ohne
-                Konto{trial ? "" : " und gern schon vor der Anmeldung"}. Die Hörproben hörst du{" "}
-                {trial ? "unter „Termine“ bei der Probestunde" : "im Kurs unter „Hörproben“"}. Meldet sich die Person
-                später mit derselben E-Mail-Adresse an, erscheint die Hörprobe auch in ihrem Schülerprofil.
+                Jeder Eingeladene bekommt einen persönlichen Link, über den er
+                den Abschnitt aufnimmt oder hochlädt, ohne Konto
+                {trial ? "" : " und gern schon vor der Anmeldung"}. Die
+                Hörproben hörst du{" "}
+                {trial
+                  ? "unter „Termine“ bei der Probestunde"
+                  : "im Kurs unter „Hörproben“"}
+                . Meldet sich die Person später mit derselben E-Mail-Adresse an,
+                erscheint die Hörprobe auch in ihrem Schülerprofil.
               </p>
             </div>
           )}
@@ -569,8 +732,8 @@ export function StudentInviteForm({
         />
         <p className="-mt-1 text-xs text-brand-600">
           Die Vorschau gilt für den Versand per E-Mail. Bei „
-          {trial ? "Nachricht für WhatsApp erstellen" : "Link erstellen"}“ bekommst du einen Text, den du vor dem Kopieren
-          noch anpassen kannst.
+          {trial ? "Nachricht für WhatsApp erstellen" : "Link erstellen"}“
+          bekommst du einen Text, den du vor dem Kopieren noch anpassen kannst.
         </p>
 
         <div className="flex flex-wrap gap-2">
@@ -581,7 +744,9 @@ export function StudentInviteForm({
             disabled={pending}
             className="btn-primary px-4 py-2 text-sm disabled:opacity-60"
           >
-            {allEntries.length > 1 ? `${allEntries.length} Schüler per E-Mail einladen` : "Per E-Mail einladen"}
+            {allEntries.length > 1
+              ? `${allEntries.length} Schüler per E-Mail einladen`
+              : "Per E-Mail einladen"}
           </button>
           <button
             type="submit"
@@ -596,7 +761,11 @@ export function StudentInviteForm({
                 ? `${allEntries.length} Links erstellen`
                 : "Link erstellen"}
           </button>
-          {pending && <span className="self-center text-sm text-brand-600">Einen Moment …</span>}
+          {pending && (
+            <span className="self-center text-sm text-brand-600">
+              Einen Moment …
+            </span>
+          )}
         </div>
       </form>
 
@@ -611,12 +780,18 @@ export function StudentInviteForm({
               {state.results.map((r, i) => (
                 <li key={i} className="space-y-1">
                   {state.results!.length > 1 && (
-                    <p className={r.ok ? "font-medium" : "font-medium text-red-800"}>
+                    <p
+                      className={
+                        r.ok ? "font-medium" : "font-medium text-red-800"
+                      }
+                    >
                       {r.name || r.email || "Link ohne Namen"}
                       {!r.ok && `: ${r.message}`}
                     </p>
                   )}
-                  {!r.link && r.shareText && <ShareText initial={r.shareText} />}
+                  {!r.link && r.shareText && (
+                    <ShareText initial={r.shareText} />
+                  )}
                   {r.link && (
                     <div className="flex flex-wrap items-center gap-2">
                       <input
