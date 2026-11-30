@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { formatZonedDateTime } from "@/lib/schedule-time";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Schüler einladen" };
 export const dynamic = "force-dynamic";
@@ -18,12 +19,12 @@ export const dynamic = "force-dynamic";
 export default async function InviteStudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string }>;
+  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string; art?: string }>;
 }) {
   const session = await auth();
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
-  const { kurs, probestunde, gaeste } = await searchParams;
+  const { kurs, probestunde, gaeste, art } = await searchParams;
 
   const [courses, view, inviteEmail, trialEmail, sender] = await Promise.all([
     prisma.course.findMany({
@@ -83,14 +84,10 @@ export default async function InviteStudentsPage({
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-azure-800">Schüler einladen</h1>
-        <p className="mt-1 text-sm text-brand-600">
-          Wähle den Kurs und gib die Schüler ein, gern mehrere auf einmal. Der Einladungslink (14 Tage gültig) führt zur
-          Kursanmeldung; wer noch kein Konto hat, legt dabei eines an. Bezahlt wird wie gewohnt
-          {isAdmin ? ", außer du wählst „ohne Zahlung“" : ""}. Alternativ lädst du zu einer kostenlosen Probestunde ein.
-        </p>
-      </div>
+      <PageHeader
+        title="Schüler einladen"
+        description={`Zum Kurs (Anmeldung, bezahlt wird wie gewohnt${isAdmin ? ", außer du wählst „ohne Zahlung“" : ""}) oder zu einer kostenlosen Probestunde. Gern mehrere Schüler auf einmal.`}
+      />
 
       {courses.length === 0 ? (
         <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">
@@ -114,6 +111,7 @@ export default async function InviteStudentsPage({
             initialGuestSourceId={guestTrial?.id}
             trials={trialOptions}
             initialTrialId={preselectedTrial?.id}
+            initialMode={art === "probestunde" ? "probestunde" : "kurs"}
             allowFree={isAdmin}
             timeZoneHint={timeZone === "Europe/Berlin" ? "deutscher Zeit" : `deiner Zeitzone: ${timeZoneLabel(timeZone)}`}
           />

@@ -5,7 +5,10 @@ export const DEFAULT_TIME_ZONE = "Europe/Berlin";
 
 export const TIME_ZONE_OPTIONS = [
   { value: "Europe/Berlin", label: "Deutschland (MEZ/MESZ)" },
-  { value: "Europe/Istanbul", label: "Türkei und Nordzypern (UTC+3)" },
+  // Nordzypern hat wie Zypern Sommer- und Winterzeit (OEZ/OESZ): im Winter 1 Stunde, im Sommer
+  // ebenfalls 1 Stunde vor deutscher Zeit. Die Tuerkei bleibt ganzjaehrig bei UTC+3.
+  { value: "Asia/Famagusta", label: "Nordzypern (OEZ/OESZ)" },
+  { value: "Europe/Istanbul", label: "Türkei (UTC+3)" },
   { value: "Europe/London", label: "Großbritannien (GMT/BST)" },
   { value: "Europe/Athens", label: "Griechenland, Zypern (OEZ/OESZ)" },
   { value: "Africa/Cairo", label: "Ägypten" },

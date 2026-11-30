@@ -595,6 +595,31 @@ export const EMAIL_TEMPLATES = {
       footer: CONTACT_FOOTER,
     },
   },
+  trial_moved: {
+    label: "Probestunde verschoben",
+    group: "Probestunde",
+    description: "Wenn eine Probestunde unter „Termine“ verschoben wird, an alle eingeladenen Personen.",
+    placeholders: [
+      { key: "name", label: "Name der eingeladenen Person", example: "Yusuf" },
+      KURS,
+      { key: "datum_alt", label: "Bisheriger Termin", example: "Dienstag, 1. Dezember 2026 um 17:00 Uhr (deutsche Zeit)" },
+      { key: "datum", label: "Neuer Termin", example: "Dienstag, 1. Dezember 2026 um 18:00 Uhr (deutsche Zeit)" },
+      { key: "link", label: "Link zum Unterrichtsraum (Ziel des Buttons)", example: "https://us06web.zoom.us/j/123456789" },
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: "Neue Uhrzeit für deine Probestunde: „{{kurs}}“",
+      body: [
+        GREETING,
+        "deine Probestunde im Kurs **{{kurs}}** findet zu einer anderen Zeit statt.",
+        "**Bisher:** {{datum_alt}}\n**Neu:** {{datum}}",
+        "Der Link zum Unterrichtsraum bleibt gleich.",
+      ].join("\n\n"),
+      buttonLabel: "Zum Unterrichtsraum",
+      footer: CONTACT_FOOTER,
+    },
+  },
   sample_request: {
     label: "Bitte um eine Hörprobe",
     group: "Kurs und Termine",

@@ -6,7 +6,9 @@ import { auth } from "@/auth";
 import { emailOptionsFromForm } from "@/lib/email-override";
 import { prisma } from "@/lib/prisma";
 import { deleteSampleAudio } from "@/lib/reading-samples";
-import { cancelTrialLesson } from "@/lib/trial-lessons";
+import { parseZonedDateTime } from "@/lib/schedule-time";
+import { cancelTrialLesson, moveTrialLesson } from "@/lib/trial-lessons";
+import { resolveViewTimeZone } from "@/lib/view-time-zone";
 
 export type CancelTrialState = { ok: boolean; message: string } | null;
 
@@ -26,6 +28,42 @@ export async function cancelTrial(_prev: CancelTrialState, formData: FormData): 
   await cancelTrialLesson(id, email.options);
   revalidatePath("/teacher/termine");
   return { ok: true, message: "Die Probestunde ist abgesagt." };
+}
+
+export type MoveTrialState = { ok: boolean; message: string } | null;
+
+// Probestunde verschieben (Lehrkraft des Kurses oder Admin). Datum und Uhrzeit gelten in der
+// angezeigten Zeitzone; die Gaeste bekommen eine Mail mit altem und neuem Termin.
+export async function moveTrial(_prev: MoveTrialState, formData: FormData): Promise<MoveTrialState> {
+  const session = await auth();
+  if (!session || (session.user.role !== "TEACHER" && session.user.role !== "ADMIN")) {
+    throw new Error("Nicht berechtigt.");
+  }
+  const id = String(formData.get("trialId") ?? "");
+  const trial = await prisma.trialLesson.findUnique({ where: { id }, select: { course: { select: { teacherId: true } } } });
+  if (!trial) return { ok: false, message: "Diese Probestunde gibt es nicht mehr." };
+  if (session.user.role !== "ADMIN" && trial.course.teacherId !== session.user.id) throw new Error("Nicht berechtigt.");
+
+  const { timeZone } = await resolveViewTimeZone(session.user.id);
+  let startsAt: Date;
+  try {
+    startsAt = parseZonedDateTime(String(formData.get("startsAt") ?? ""), timeZone);
+  } catch {
+    return { ok: false, message: "Bitte Datum und Uhrzeit angeben." };
+  }
+  if (startsAt.getTime() < Date.now() + 15 * 60_000) {
+    return { ok: false, message: "Der neue Termin muss mindestens 15 Minuten in der Zukunft liegen." };
+  }
+  const durationMin = Number(formData.get("durationMin"));
+  if (!Number.isInteger(durationMin) || durationMin < 15 || durationMin > 180) {
+    return { ok: false, message: "Bitte eine Dauer zwischen 15 und 180 Minuten wählen." };
+  }
+
+  const result = await moveTrialLesson(id, startsAt, durationMin);
+  if (!result.ok) return { ok: false, message: result.message };
+  revalidatePath("/teacher/termine");
+  const mails = result.sent > 0 ? ` ${result.sent} ${result.sent === 1 ? "Gast wurde" : "Gäste wurden"} per E-Mail informiert.` : "";
+  return { ok: true, message: `Die Probestunde ist verschoben.${mails}${result.warning}` };
 }
 
 // Hoerprobe eines Probestunden-Gastes als gehoert markieren bzw. die Markierung entfernen.
