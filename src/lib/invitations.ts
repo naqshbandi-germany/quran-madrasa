@@ -5,6 +5,7 @@ import { accessQuery } from "@/lib/course-access";
 import { STUDENT_INVITE_HINTS } from "@/lib/email-defaults";
 import { buildEmail, type EmailContentOptions } from "@/lib/email-templates";
 import { hashResetToken } from "@/lib/password-reset";
+import { callName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import type { InviteDelivery } from "@/lib/teacher-invite";
@@ -17,6 +18,12 @@ export function invitationPath(token: string) {
   return `/einladung/${token}`;
 }
 
+// Gekuerzte Adresse fuer Hinweise ("f…@gmail.com"), falls ein Link weitergeleitet wurde.
+export function shortenEmail(email: string) {
+  const at = email.lastIndexOf("@");
+  return at > 0 ? `${email[0]}…${email.slice(at)}` : "eine andere Adresse";
+}
+
 export async function createStudentInvitation(params: {
   courseId: string;
   invitedById: string;
@@ -26,6 +33,8 @@ export async function createStudentInvitation(params: {
   delivery: InviteDelivery;
   // Erbetene Hoerprobe, z. B. "Sure 67 Al-Mulk, Verse 1–10" (persoenlicher Link ohne Konto)
   sampleRequest?: string | null;
+  // Probestunden-Gast, der hier eingeladen wird
+  trialGuestId?: string | null;
   // Text der Mail (eigene Vorlage bzw. fuer diesen Versand angepasst)
   emailOptions?: EmailContentOptions;
 }): Promise<{ link: string; mailed: boolean; sampleShareText: string }> {
@@ -42,6 +51,7 @@ export async function createStudentInvitation(params: {
       freeEnrollment: params.freeEnrollment,
       invitedById: inviter.id,
       sampleRequest: params.sampleRequest || null,
+      trialGuestId: params.trialGuestId || null,
       expiresAt: new Date(Date.now() + STUDENT_INVITE_TTL_DAYS * 24 * 3600 * 1000),
     },
     select: { id: true },
@@ -57,7 +67,7 @@ export async function createStudentInvitation(params: {
     {
       name: params.name ?? "",
       kurs: course.title,
-      von: inviter.name,
+      von: callName(inviter),
       hinweis: params.freeEnrollment ? STUDENT_INVITE_HINTS.free : STUDENT_INVITE_HINTS.paid,
       link,
       tage: String(STUDENT_INVITE_TTL_DAYS),
@@ -79,7 +89,7 @@ export async function findValidInvitation(token: string | null | undefined) {
     where: { tokenHash: hashResetToken(token) },
     include: {
       course: true,
-      invitedBy: { select: { name: true } },
+      invitedBy: { select: { name: true, muslimName: true } },
     },
   });
   if (!invitation || invitation.expiresAt < new Date()) return null;

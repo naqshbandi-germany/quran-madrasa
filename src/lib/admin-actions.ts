@@ -52,7 +52,7 @@ export async function updateTeacherProfile(formData: FormData) {
     where: { email: parsed.email, id: { not: parsed.teacherId } },
     select: { id: true },
   });
-  if (taken) redirect("/admin?einladung=vergeben#lehrer");
+  if (taken) redirect("/admin/lehrer?einladung=vergeben");
 
   // Neue Adresse: Links, die an die alte Adresse gingen, entwerten.
   const before = await prisma.user.findUnique({ where: { id: parsed.teacherId }, select: { email: true } });
@@ -66,7 +66,7 @@ export async function updateTeacherProfile(formData: FormData) {
     data: { email: parsed.email, bio: parsed.bio, zoomEmail: parsed.zoomEmail, timeZone },
   });
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/lehrer");
   // Stundenplan-Zeiten haengen an der Zeitzone der Lehrkraft.
   revalidatePath("/");
@@ -92,7 +92,7 @@ export async function updateSiteContent(formData: FormData) {
     update: { missionStatement: parsed.missionStatement },
   });
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/ueber-uns");
 }
 
@@ -115,7 +115,7 @@ export async function updateLegalTexts(formData: FormData) {
     update: parsed,
   });
 
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/impressum");
   revalidatePath("/datenschutz");
 }
@@ -150,6 +150,7 @@ const updateCourseSettingsSchema = z.object({
     .transform((v) => (v && v.trim() !== "" ? Number(v) : null))
     .pipe(z.number().int().min(1).max(500).nullable()),
   isHidden: z.boolean(),
+  teacherId: z.string().cuid().optional(),
 });
 
 // Preis, Stripe-Preise, Teilnehmerbegrenzung und Sichtbarkeit eines Kurses. Ein versteckter Kurs
@@ -165,7 +166,16 @@ export async function updateCourseSettings(formData: FormData) {
     signupFeePriceId: formData.get("signupFeePriceId") ?? undefined,
     maxParticipants: formData.get("maxParticipants") ?? undefined,
     isHidden: formData.get("isHidden") === "on",
+    teacherId: formData.get("teacherId") || undefined,
   });
+  // Lehrkraft wechseln (nur Lehrkraefte und Admins kommen in Frage).
+  if (parsed.teacherId) {
+    const teacher = await prisma.user.findFirst({
+      where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
+      select: { id: true },
+    });
+    if (!teacher) throw new Error("Diese Lehrkraft gibt es nicht.");
+  }
 
   if (parsed.signupFee && !parsed.signupFeePriceId) {
     throw new Error("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
@@ -191,6 +201,7 @@ export async function updateCourseSettings(formData: FormData) {
       // Nur Formulare mit dem Schalter (Reiter Einstellungen) aendern den Familienpreis.
       ...(formData.has("familyPricingField") ? { familyPricing: formData.get("familyPricing") === "on" } : {}),
       isHidden: parsed.isHidden,
+      ...(parsed.teacherId ? { teacherId: parsed.teacherId } : {}),
       accessCode: parsed.isHidden ? (course.accessCode ?? generateAccessCode()) : course.accessCode,
     },
   });
@@ -211,7 +222,7 @@ export async function regenerateAccessCode(formData: FormData) {
 }
 
 function revalidateCoursePages(slug: string) {
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   revalidatePath("/teacher");
   revalidatePath("/teacher/kurse");
   revalidatePath("/");

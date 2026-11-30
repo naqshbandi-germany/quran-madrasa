@@ -33,6 +33,15 @@ enum ClassroomType {
 
 // Zielgruppe eines Kurses nach Alter. Ein Kurs kann mehrere Altersgruppen ansprechen
 // (z.B. "für alle Altersgruppen"), daher als Array am Kurs statt als Einzelwert.
+// Stufe eines Quran-Kurses. Die Einstufung ist ein Kurs fuer die Probestunde; danach laesst die
+// Lehrkraft den ganzen Kurs auf das passende Level aufsteigen ("Aufsteigen lassen").
+enum QuranStage {
+  ASSESSMENT
+  LEVEL_1
+  LEVEL_2
+  LEVEL_3
+}
+
 enum AgeGroup {
   KIDS // 6-13 Jahre
   TEENS // 14-22 Jahre
@@ -92,6 +101,7 @@ model User {
   enrollments         Enrollment[]
   subscriptions       Subscription[]
   passwordResetTokens PasswordResetToken[]
+  emailChangeToken EmailChangeToken?
   sentInvitations     Invitation[]             @relation("InvitationsSent")
   participants        Participant[]
   mediaFiles          MediaFile[]
@@ -100,6 +110,10 @@ model User {
   notificationPrefs   NotificationPreference[]
   trialLessons        TrialLesson[]
   emailTemplates      TeacherEmailTemplate[]
+
+  // Nur Admins: E-Mails zu Ereignissen auch fuer Kurse anderer Lehrkraefte (im Feed sehen Admins
+  // immer alle Kurse).
+  notifyAllCourses Boolean @default(false)
 }
 
 // Hochgeladenes Foto fürs Lehrer-Profil, beim Hochladen auf 512 x 512 Pixel verkleinert (ca.
@@ -120,6 +134,8 @@ model Course {
   // Kategorie, z.B. "Quran-Rezitation (Tadschwid)", "Hifz", "Arabisch", "Islamische Wissenschaften"
   category         String
   level            String?
+  // Stufe bei Quran-Kursen (leer bei anderen Kursen). "level" enthaelt dann die Bezeichnung.
+  quranStage       QuranStage?
   // Zielgruppe(n) nach Alter, für die Filterung im Kursangebot (z.B. Kurse für Kinder).
   ageGroups        AgeGroup[] @default([])
   // Preis pro Monat in Cent (z.B. 2900 = 29,00 €)
@@ -147,6 +163,10 @@ model Course {
   // Laufzeit des Kurses (optional), z. B. 01.02. bis 30.06.
   startsOn         DateTime?  @db.Date
   endsOn           DateTime?  @db.Date
+  // Kurs gestartet ("Kurs starten" im Reiter Sitzungen): Erst dann entstehen aus den
+  // Terminserien einzelne Stunden mit Zoom-Link und Erinnerungen. Zustaende des Kurses:
+  // Entwurf (nicht veroeffentlicht), Anmeldung offen (veroeffentlicht), Laeuft (gestartet).
+  startedAt        DateTime?
 
   teacherId String
   teacher   User   @relation("TeacherCourses", fields: [teacherId], references: [id])
@@ -154,6 +174,7 @@ model Course {
   sessions       ClassSession[]
   enrollments    Enrollment[]
   scheduleSlots  ScheduleSlot[]
+  series         SessionSeries[]
   waitlist       WaitlistEntry[]
   readingSamples ReadingSample[]
   invitations    Invitation[]
@@ -173,6 +194,32 @@ model ScheduleSlot {
   endTime   String
   // Optionaler Hinweis, z.B. "Morgens"
   note      String?
+  // Eintraege entstehen aus einer Terminserie (ein Eintrag je Wochentag).
+  seriesId  String?
+  series    SessionSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+}
+
+// Terminserie eines Kurses, z. B. "Mo + Mi, 18:00-19:00, 1.12. bis 25.2.". Daraus entstehen
+// die Stundenplan-Eintraege (schon vor dem Start, als geplante Zeiten) und, sobald der Kurs
+// gestartet ist, die einzelnen Stunden (ClassSession) mit Zoom-Link. Uhrzeiten gelten in der
+// Zeitzone der Lehrkraft des Kurses.
+model SessionSeries {
+  id        String    @id @default(cuid())
+  courseId  String
+  course    Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title     String
+  weekdays  Weekday[]
+  startTime String
+  endTime   String
+  // Zeitraum; darf vor dem Start leer sein (nur Stundenplan), zum Starten noetig.
+  firstDate DateTime? @db.Date
+  lastDate  DateTime? @db.Date
+  // Hinweis fuer den Stundenplan, z. B. "Morgens"
+  note      String?
+  createdAt DateTime  @default(now())
+
+  slots    ScheduleSlot[]
+  sessions ClassSession[]
 }
 
 // Eine wiederkehrende oder einmalige Unterrichtseinheit innerhalb eines Kurses.
@@ -189,6 +236,15 @@ model ClassSession {
   // Zoom-Meeting-ID, falls der Link automatisch ueber die Zoom-API erzeugt wurde.
   zoomMeetingId       String?
   createdAt           DateTime      @default(now())
+  // Stunde aus einer Terminserie: seriesDate ist der Tag laut Serie (auch wenn die Stunde
+  // einzeln verschoben wurde). Einzeln verschobene oder abgesagte Stunden (isException)
+  // laesst eine Aenderung der Serie unberuehrt.
+  seriesId            String?
+  series              SessionSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  seriesDate          DateTime?     @db.Date
+  isException         Boolean       @default(false)
+  // Abgesagt: bleibt sichtbar (durchgestrichen), ohne Link und Erinnerungen.
+  cancelledAt         DateTime?
   // Zeitpunkt, zu dem die jeweilige Erinnerungs-E-Mail verschickt wurde (verhindert
   // doppelten Versand bei jedem Cron-Durchlauf).
   reminder24hSentAt   DateTime?
@@ -355,6 +411,17 @@ model PasswordResetToken {
   @@index([userId])
 }
 
+// Offener Link zum Aendern der Anmelde-Adresse (hoechstens einer pro Konto, nur als Hash).
+model EmailChangeToken {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newEmail  String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
 // Datei der Mediathek (Lehrmaterial wie PDFs). Mit Vercel Blob (BLOB_READ_WRITE_TOKEN gesetzt)
 // liegt die Datei im Blob-Speicher (blobPathname), sonst als Bytes in der Datenbank (nur bis
 // ca. 4 MB, siehe src/lib/media.ts). Listen laden "data" nie mit.
@@ -457,7 +524,12 @@ model Invitation {
 
   samples TrialSample[]
 
+  // Dieselbe Person war schon Gast einer Probestunde (auch ohne E-Mail-Adresse zuordenbar).
+  trialGuestId String?
+  trialGuest   TrialGuest? @relation(fields: [trialGuestId], references: [id], onDelete: SetNull)
+
   @@index([courseId])
+  @@index([trialGuestId])
 }
 
 // Ereignisse fuer Lehrkraefte und Admins (Feed unter /teacher/benachrichtigungen bzw.
@@ -466,6 +538,7 @@ enum NotificationType {
   ENROLLMENT_CREATED
   SUBSCRIPTION_CANCELED
   SUBSCRIPTION_ENDED
+  ENROLLMENT_REMOVED
   PAYMENT_FAILED
   READING_SAMPLE_UPLOADED
   WAITLIST_JOINED
@@ -553,7 +626,9 @@ model TrialGuest {
   // src/lib/trial-samples.ts.
   createdAt     DateTime    @default(now())
 
-  samples TrialSample[]
+  samples     TrialSample[]
+  // Spaetere Einladungen dieser Person zum Kurs
+  invitations Invitation[]
 
   @@index([trialLessonId])
 }

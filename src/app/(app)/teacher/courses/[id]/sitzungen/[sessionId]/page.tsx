@@ -76,7 +76,7 @@ export default async function EvaluateSessionPage({
   const { timeZone: viewTimeZone } = await resolveViewTimeZone(session!.user.id);
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-azure-800">Stunde auswerten</h1>
         <p className="text-brand-700">

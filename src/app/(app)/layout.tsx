@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { EMAIL_TEMPLATES, TEACHER_EMAIL_KEYS } from "@/lib/email-defaults";
+import { shortName } from "@/lib/names";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { SITE_NAME } from "@/lib/site";
@@ -31,9 +32,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/admin", label: "Übersicht", icon: "grid" },
             { href: "/admin/benachrichtigungen", label: "Benachrichtigungen", icon: "bell", badge: unread },
             { href: "/teacher/kurse", label: "Kurse", icon: "book" },
-            { href: "/teacher/schueler", label: "Schüler", icon: "student" },
+            {
+              label: "Personen",
+              icon: "student",
+              children: [
+                { href: "/teacher/schueler", label: "Schüler" },
+                { href: "/admin/lehrer", label: "Lehrer" },
+                { href: "/admin/admins", label: "Admins" },
+                { href: "/admin/konten", label: "Konten" },
+              ],
+            },
             { href: "/teacher/termine", label: "Termine", icon: "calendar" },
-            { href: "/admin/konten", label: "Konten", icon: "users" },
             { href: "/admin/emails", label: "E-Mail-Texte", icon: "template" },
           ],
         },
@@ -81,20 +90,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         siteName={SITE_NAME}
         areaLabel={isAdmin ? "Admin-Bereich" : "Lehrer-Bereich"}
         groups={navGroups}
-        userName={session.user.name ?? ""}
+        userName={session.user.name ? shortName({ name: session.user.name, muslimName: session.user.muslimName }) : ""}
         userRole={isAdmin ? "Administrator" : "Lehrkraft"}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
-          <div className="mx-auto flex max-w-5xl items-center px-4 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-4 sm:px-8">
             <AppBreadcrumbs names={crumbNames} />
           </div>
         </header>
 
         <main className="flex-1 px-4 py-8 sm:px-8 sm:py-10">
-          {/* Feste Maximalbreite: Zeilen bleiben kurz, Aktionen liegen nah am Text */}
-          <div className="mx-auto max-w-5xl">{children}</div>
+          {/* Listen und Tabellen nutzen die ganze Breite; Formulare begrenzen ihre Breite selbst (max-w-4xl). */}
+          <div className="mx-auto max-w-screen-2xl">{children}</div>
         </main>
       </div>
     </div>

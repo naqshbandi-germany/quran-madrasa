@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { PencilIcon, XIcon } from "@/components/icons";
+import { ROW_ACTION, ROW_ACTIONS } from "@/components/row-action";
 
 // Zeile in einer Verwaltungsliste: links der Inhalt, direkt daneben "Bearbeiten" (Stift) und die
 // Entfernen-Aktion (Papierkorb, als fertiges Formular uebergeben). "Bearbeiten" klappt unter der
@@ -26,7 +27,7 @@ export function EditableRow({
         open ? "border-azure-700 ring-1 ring-azure-700/20" : "border-brand-200"
       }`}
     >
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
         <div
           className="min-w-0 cursor-pointer hover:text-azure-800"
           onClick={(event) => {
@@ -36,12 +37,12 @@ export function EditableRow({
         >
           {summary}
         </div>
-        <div className="flex items-center gap-4">
+        <div className={ROW_ACTIONS}>
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
-            className="inline-flex items-center gap-1.5 font-medium text-azure-800 hover:text-azure-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
+            className={ROW_ACTION}
           >
             {open ? <XIcon /> : <PencilIcon />}
             {open ? "Abbrechen" : "Bearbeiten"}

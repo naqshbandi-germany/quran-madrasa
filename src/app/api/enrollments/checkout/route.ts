@@ -5,8 +5,7 @@ import Stripe from "stripe";
 import { findFamilySubscription } from "@/lib/family-pricing";
 import { findValidInvitation } from "@/lib/invitations";
 import { sendEnrollmentConfirmation } from "@/lib/notification-email";
-import { recordEvent } from "@/lib/notifications";
-import { fullName } from "@/lib/names";
+import { recordEnrollments } from "@/lib/notifications";
 import { adoptTrialSamplesSafely } from "@/lib/trial-samples";
 
 import { auth } from "@/auth";
@@ -217,6 +216,7 @@ export async function POST(request: Request) {
     revalidatePath("/courses/[slug]", "page");
     revalidatePath("/");
     await adoptTrialSamplesSafely(course.id, participantIds, freeInvitation.id);
+    await recordEnrollments(course.id, enrollments.map((e) => e.id));
     try {
       await sendEnrollmentConfirmation(course.id, enrollments.map((e) => e.id));
     } catch (err) {
@@ -235,12 +235,24 @@ export async function POST(request: Request) {
       await getStripe().subscriptions.update(familySub.remote.id, {
         items: [{ id: familySub.item.id, quantity: familySub.places + participantIds.length }],
         proration_behavior: "always_invoice",
+        // Schlaegt die sofortige Zahlung fehl (Karte abgelehnt, Bestaetigung noetig), lehnt Stripe
+        // die Aenderung ab: Das Abo bleibt wie es war, und es wird niemand eingeschrieben.
+        payment_behavior: "error_if_incomplete",
         ...(course.signupFeePriceId
           ? { add_invoice_items: [{ price: course.signupFeePriceId, quantity: participantIds.length }] }
           : {}),
       });
     } catch (err) {
       console.error("Familien-Abo konnte nicht erweitert werden:", err);
+      if (err instanceof Stripe.errors.StripeCardError || (err instanceof Stripe.errors.StripeError && err.statusCode === 402)) {
+        return NextResponse.json(
+          {
+            error:
+              "Die Zahlung für die zusätzlichen Plätze hat nicht geklappt. Bitte prüfe deine Zahlungsart unter „Abo verwalten“ und versuche es dann noch einmal. Es wurde niemand eingeschrieben.",
+          },
+          { status: 402 },
+        );
+      }
       const message = err instanceof Stripe.errors.StripeError ? err.message : "Unbekannter Fehler.";
       return NextResponse.json({ error: `Stripe-Fehler: ${message}` }, { status: 500 });
     }
@@ -259,13 +271,7 @@ export async function POST(request: Request) {
     revalidatePath("/courses/[slug]", "page");
     revalidatePath("/");
     await adoptTrialSamplesSafely(course.id, participantIds);
-    await recordEvent({
-      type: "ENROLLMENT_CREATED",
-      dedupeKey: `enrollment:${enrollments.map((e) => e.id).sort().join(",")}`,
-      courseId: course.id,
-      participantId: participantIds.length === 1 ? participantIds[0] : null,
-      data: { course: course.title, owner: user.name, participants: enrollments.map((e) => fullName(e.participant)) },
-    });
+    await recordEnrollments(course.id, enrollments.map((e) => e.id));
     try {
       await sendEnrollmentConfirmation(course.id, enrollments.map((e) => e.id));
     } catch (err) {
@@ -326,7 +332,7 @@ export async function POST(request: Request) {
 
     // cancelUrl: "Zurück" im Wizard laedt die Anmeldeseite neu (die eben angelegten Teilnehmer
     // sind dann gespeichert und werden nicht doppelt angelegt).
-    return NextResponse.json({ clientSecret: checkoutSession.client_secret, cancelUrl });
+    return NextResponse.json({ clientSecret: checkoutSession.client_secret, sessionId: checkoutSession.id, cancelUrl });
   } catch (err) {
     console.error("Stripe checkout error:", err);
     const message = err instanceof Stripe.errors.StripeError ? err.message : "Unbekannter Fehler.";

@@ -1,36 +1,180 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SITE_NAME } from "@/lib/site";
 
-// Platzhalter-Seite, solange die Website im Vorschau-Modus ist (siehe src/proxy.ts).
+import { PreviewHeader } from "@/components/preview-header";
+import { prisma } from "@/lib/prisma";
+import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
+import { OPERATOR } from "@/lib/terms-defaults";
+
+// Oeffentliche Infoseite, solange die Website im Vorschau-Modus ist (siehe src/proxy.ts): Angebot,
+// Preise, Ablauf, Kuendigung, Traeger und Kontakt. Die Preise
+// stehen hier (PRICES), weil die Kurse noch fruehere Preise tragen.
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: { absolute: `${SITE_NAME} – bald verfügbar` },
+  title: { absolute: `${SITE_NAME} – ${SITE_TAGLINE}` },
+  description: "Online-Unterricht in Quran-Rezitation und islamischen Wissenschaften, live in kleinen Gruppen.",
   robots: { index: false, follow: false },
 };
 
-export default function ComingSoonPage() {
+// Die Seite soll auch ohne Datenbank erscheinen, dann ohne Kursliste.
+async function loadCourses() {
+  try {
+    return await prisma.course.findMany({
+      where: { isPublished: true, isHidden: false },
+      orderBy: { title: "asc" },
+      select: {
+        id: true,
+        title: true,
+        description: true,
+      },
+    });
+  } catch (err) {
+    console.error("Infoseite: Kurse konnten nicht geladen werden:", err);
+    return [];
+  }
+}
+
+// Preise zum Start (Entscheidung des Vereins, Nov. 2026). Verbindlich ist der Preis vor der Zahlung.
+const PRICES = [
+  { label: "Erwachsene, Gruppenkurs", price: "35 € im Monat", detail: "pro Person und Kurs" },
+  { label: "Kinder, ein Platz im Gruppenkurs", price: "25 € im Monat", detail: "ein Kind in einem Kurs" },
+  { label: "Kinder, zwei Kursplätze", price: "45 € im Monat", detail: "zusammen pro Familie" },
+  { label: "Kinder, ab drei Kursplätzen", price: "65 € im Monat", detail: "zusammen pro Familie, mehr wird es nicht" },
+  {
+    label: "Einzelunterricht, z. B. Hifz-Begleitung",
+    price: "20 € pro Stunde",
+    detail: "bei 2 Stunden pro Woche rund 173 € im Monat",
+  },
+];
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-4 text-center">
-      <p className="text-xs uppercase tracking-[0.18em] text-azure-700">{SITE_NAME}</p>
-      <h1 className="mt-2 font-display text-4xl font-semibold text-azure-800">Bald verfügbar</h1>
-      <p className="mt-4 text-brand-900/80">
-        Unser Online-Angebot für Quran-Unterricht und islamische Wissenschaften befindet sich im
-        Aufbau. Schau bald wieder vorbei.
-      </p>
-      <p className="mt-8 text-sm text-brand-600">
-        Du nimmst an der Testphase teil?{" "}
-        <Link href="/auth/signin" className="font-medium text-azure-800 underline">
-          Hier anmelden
-        </Link>
-      </p>
-      <nav className="mt-10 flex gap-6 text-sm text-brand-700">
-        <Link href="/impressum" className="underline underline-offset-2">
-          Impressum
-        </Link>
-        <Link href="/datenschutz" className="underline underline-offset-2">
-          Datenschutz
-        </Link>
-      </nav>
-    </main>
+    <section className="space-y-3">
+      <h2 className="text-2xl font-semibold text-azure-800">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default async function InfoPage() {
+  const courses = await loadCourses();
+
+  return (
+    <>
+      <header className="border-b border-gold-400/40 bg-white">
+        <PreviewHeader maxWidth="max-w-3xl" />
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-10 px-4 py-10 text-brand-900">
+        <div className="space-y-3">
+          <h1 className="text-4xl font-semibold leading-tight text-azure-800">
+            Quran und Islam online lernen, live und in kleinen Gruppen
+          </h1>
+          <p>
+            Wir unterrichten Quran-Rezitation und islamische Wissenschaften für Kinder, Jugendliche und Erwachsene. Der
+            Unterricht findet zu festen Zeiten per Zoom statt, mit einer Lehrkraft, die dich kennt.{" "}
+            <Link href="/lehrer" className="font-medium text-azure-800 underline">
+              Unsere Lehrer
+            </Link>
+          </p>
+          <p className="border-l-2 border-gold-400 bg-brand-50 px-4 py-3 text-sm">
+            Zurzeit läuft eine Testphase auf Einladung. Die allgemeine Anmeldung öffnet in Kürze. Fragen beantworten wir
+            gern unter{" "}
+            <a href={`mailto:${OPERATOR.email}`} className="font-medium text-azure-800 underline">
+              {OPERATOR.email}
+            </a>
+            .
+          </p>
+        </div>
+
+        {courses.length > 0 && (
+          <Section title="Unsere Kurse">
+            <ul className="divide-y divide-brand-200 border border-brand-200 bg-white">
+              {courses.map((course) => (
+                <li key={course.id} className="space-y-1 p-4">
+                  <h3 className="font-semibold text-azure-800">{course.title}</h3>
+                  <p className="text-sm">{course.description}</p>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
+        <Section title="Preise zum Start">
+          <ul className="divide-y divide-brand-200 border border-brand-200 bg-white">
+            {PRICES.map((p) => (
+              <li key={p.label} className="flex flex-wrap items-baseline justify-between gap-x-4 p-4">
+                <span>
+                  <span className="font-medium">{p.label}</span>{" "}
+                  <span className="text-sm text-brand-700">({p.detail})</span>
+                </span>
+                <span className="font-semibold text-azure-800">{p.price}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-brand-700">
+            Monatlich kündbar. Verbindlich ist immer der Preis, der vor der Zahlung angezeigt wird; in der Testphase
+            können andere Preise gelten.
+          </p>
+        </Section>
+
+        <Section title="So läuft es ab">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Du legst ein Konto an und meldest dich, dein Kind oder eine andere Person zu einem Kurs an.</li>
+            <li>Du bezahlst sicher über Stripe. Vor der Zahlung siehst du den vollständigen Preis.</li>
+            <li>Du bekommst eine Bestätigung per E-Mail, siehst alle Termine in deinem Konto und wirst vorher erinnert.</li>
+            <li>Zum Unterricht kommst du über einen persönlichen Link, Lernmaterial erhältst du per E-Mail.</li>
+          </ol>
+        </Section>
+
+        <Section title="Zahlung, Kündigung und Erstattung">
+          <p>
+            Je nach Kurs fallen eine einmalige Anmeldegebühr, ein monatlicher Beitrag oder beides an. Es gibt keine
+            Mindestlaufzeit: Du kündigst jederzeit zum Ende des Abrechnungsmonats, online unter „Abo verwalten“ oder per
+            E-Mail. Nach der Anmeldung hast du ein 14-tägiges Widerrufsrecht, Erstattungen gehen auf deine Zahlungsart
+            zurück. Mehr dazu in den{" "}
+            <Link href="/agb" className="font-medium text-azure-800 underline">
+              AGB
+            </Link>{" "}
+            und unter{" "}
+            <Link href="/widerruf" className="font-medium text-azure-800 underline">
+              Widerruf
+            </Link>
+            .
+          </p>
+        </Section>
+
+        <Section title="Träger und Kontakt">
+          <p>
+            {OPERATOR.name}
+            <br />
+            {OPERATOR.address}
+            <br />
+            E-Mail:{" "}
+            <a href={`mailto:${OPERATOR.email}`} className="font-medium text-azure-800 underline">
+              {OPERATOR.email}
+            </a>
+            <br />
+            Telefon: {OPERATOR.phone}
+          </p>
+        </Section>
+      </main>
+
+      <footer className="border-t border-brand-200 py-6 text-sm text-brand-700">
+        <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 px-4" aria-label="Rechtliches">
+          {[
+            ["/kontakt", "Kontakt"],
+            ["/agb", "AGB"],
+            ["/widerruf", "Widerruf"],
+            ["/impressum", "Impressum"],
+            ["/datenschutz", "Datenschutz"],
+          ].map(([href, label]) => (
+            <Link key={href} href={href} className="underline underline-offset-2 hover:text-brand-600">
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </footer>
+    </>
   );
 }

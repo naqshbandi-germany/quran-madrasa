@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { DeleteAccountForm } from "@/components/delete-account-form";
 import { prisma } from "@/lib/prisma";
+import { courseStatusText } from "@/lib/course-status";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function DeleteAccountPage({ params }: { params: Promise<{ 
       subscriptions: { where: { status: { not: "CANCELED" } }, select: { id: true } },
       taughtCourses: {
         orderBy: { title: "asc" },
-        select: { id: true, title: true, isPublished: true, isHidden: true, _count: { select: { enrollments: true } } },
+        select: { id: true, title: true, isPublished: true, isHidden: true, startedAt: true, _count: { select: { enrollments: true } } },
       },
       _count: { select: { mediaFiles: true } },
     },
@@ -57,7 +58,7 @@ export default async function DeleteAccountPage({ params }: { params: Promise<{ 
       {isTeacher && !blocked && (
         <p className="border border-gold-400/60 bg-gold-200/30 px-4 py-3 text-sm text-brand-900">
           <strong>Nur eine neue E-Mail-Adresse?</strong> Dann das Konto nicht löschen, sondern im{" "}
-          <Link href="/admin#lehrer" className="underline">
+          <Link href="/admin/lehrer" className="underline">
             Lehrerprofil
           </Link>{" "}
           die Adresse ändern und „Einladung erneut senden“. So bleiben Kurse, Foto, Vita, Mediathek
@@ -72,7 +73,7 @@ export default async function DeleteAccountPage({ params }: { params: Promise<{ 
       ) : isTeacher && needsTeacher && otherTeachers.length === 0 ? (
         <p className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
           Die Kurse und die Mediathek dieses Kontos brauchen eine neue Lehrkraft. Bitte zuerst im{" "}
-          <Link href="/admin#lehrer" className="underline">
+          <Link href="/admin/lehrer" className="underline">
             Admin-Bereich
           </Link>{" "}
           eine andere Lehrkraft einladen.
@@ -121,7 +122,7 @@ export default async function DeleteAccountPage({ params }: { params: Promise<{ 
             courses={user.taughtCourses.map((c) => ({
               id: c.id,
               title: c.title,
-              detail: `${!c.isPublished ? "nicht veröffentlicht" : c.isHidden ? "versteckt" : "veröffentlicht"} · ${c._count.enrollments} Teilnehmer`,
+              detail: `${courseStatusText(c)} · ${c._count.enrollments} Teilnehmer`,
             }))}
             mediaCount={user._count.mediaFiles}
             teachers={otherTeachers}

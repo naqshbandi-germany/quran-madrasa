@@ -55,7 +55,7 @@ const SAMPLE_SELECT = {
   orderBy: { createdAt: "desc" },
   select: { id: true, createdAt: true, durationSec: true, note: true, listenedAt: true },
 } as const;
-const COURSE_SELECT = { select: { id: true, title: true, teacherId: true, teacher: { select: { name: true } } } } as const;
+const COURSE_SELECT = { select: { id: true, title: true, teacherId: true, teacher: { select: { name: true, muslimName: true } } } } as const;
 
 export type SampleSource = {
   kind: "trial" | "invitation";
@@ -65,7 +65,7 @@ export type SampleSource = {
   sampleRequest: string;
   // Beginn der Probestunde (nur bei kind "trial")
   startsAt: Date | null;
-  course: { id: string; title: string; teacherId: string; teacher: { name: string } };
+  course: { id: string; title: string; teacherId: string; teacher: { name: string; muslimName: string | null } };
   samples: { id: string; createdAt: Date; durationSec: number | null; note: string | null; listenedAt: Date | null }[];
 };
 
@@ -157,7 +157,13 @@ export async function adoptTrialSamples(courseId: string, participantIds: string
         ? [{ trialGuest: { email: sameEmail, trialLesson: { courseId } } }, { invitation: { email: sameEmail, courseId } }]
         : []),
       // Ueber den Einladungslink angemeldet: Hoerproben dieser Einladung gehen an den ersten Teilnehmer.
-      ...(invitationId && index === 0 ? [{ invitationId, invitation: { courseId } }] : []),
+      ...(invitationId && index === 0
+        ? [
+            { invitationId, invitation: { courseId } },
+            // Einladung gehoert zu einem Probestunden-Gast: auch dessen Hoerproben
+            { trialGuest: { invitations: { some: { id: invitationId } }, trialLesson: { courseId } } },
+          ]
+        : []),
     ];
     if (or.length === 0) continue;
     const samples = await prisma.trialSample.findMany({ where: { OR: or } });

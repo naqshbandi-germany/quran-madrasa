@@ -3,6 +3,7 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
+import { ACTION_BUTTON, PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Schüler" };
 export const dynamic = "force-dynamic";
@@ -55,18 +56,15 @@ export default async function StudentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-        <h1 className="text-2xl font-bold text-azure-800">Schüler</h1>
-        <p className="mt-1 text-sm text-brand-600">
-          {isAdmin ? "Alle eingeschriebenen Teilnehmer aller Kurse." : "Alle Teilnehmer deiner Kurse."} Anwesenheit,
-          Lernstand und „Aus Kurs entfernen“ findest du auf der Seite des jeweiligen Kurses.
-        </p>
-        </div>
-        <Link href={inviteHref} className="btn-primary px-4 py-2 text-sm">
-          Schüler einladen
-        </Link>
-      </div>
+      <PageHeader
+        title="Schüler"
+        description={`${isAdmin ? "Alle eingeschriebenen Teilnehmer aller Kurse." : "Alle Teilnehmer deiner Kurse."} Anwesenheit, Lernstand und „Aus Kurs entfernen“ findest du auf der Seite des jeweiligen Kurses.`}
+        actions={
+          <Link href={inviteHref} className={ACTION_BUTTON}>
+            Schüler einladen
+          </Link>
+        }
+      />
 
 
       <section aria-labelledby="liste" className="space-y-3">

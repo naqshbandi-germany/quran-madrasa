@@ -3,10 +3,12 @@ import Link from "next/link";
 import { auth } from "@/auth";
 import { StudentInviteForm } from "@/components/student-invite-form";
 import { editableEmail } from "@/lib/email-templates";
+import { callName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { formatZonedDateTime } from "@/lib/schedule-time";
 import { timeZoneLabel } from "@/lib/time-zones";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata = { title: "Schüler einladen" };
 export const dynamic = "force-dynamic";
@@ -17,23 +19,23 @@ export const dynamic = "force-dynamic";
 export default async function InviteStudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string }>;
+  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string; art?: string }>;
 }) {
   const session = await auth();
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
-  const { kurs, probestunde, gaeste } = await searchParams;
+  const { kurs, probestunde, gaeste, art } = await searchParams;
 
   const [courses, view, inviteEmail, trialEmail, sender] = await Promise.all([
     prisma.course.findMany({
       where: { isPublished: true, ...(isAdmin ? {} : { teacherId: session.user.id }) },
       orderBy: { title: "asc" },
-      select: { id: true, title: true, isHidden: true, teacher: { select: { name: true } } },
+      select: { id: true, title: true, isHidden: true, teacher: { select: { name: true, muslimName: true } } },
     }),
     resolveViewTimeZone(session.user.id),
     editableEmail("student_invite", session.user.id),
     editableEmail("trial_invite", session.user.id),
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true } }),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true, muslimName: true } }),
   ]);
   const timeZone = view.timeZone;
 
@@ -62,13 +64,15 @@ export default async function InviteStudentsPage({
     },
     orderBy: { startsAt: "desc" },
     take: 30,
-    include: { guests: { orderBy: { createdAt: "asc" }, select: { name: true, email: true } } },
+    include: { guests: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, email: true } } },
   });
+  const toEntries = (guests: { id: string; name: string; email: string }[]) =>
+    guests.map((g) => ({ name: g.name, email: g.email, guestId: g.id }));
   const guestSources = recentTrials.map((t) => ({
     id: t.id,
     courseId: t.courseId,
     label: `${courses.find((c) => c.id === t.courseId)?.title ?? ""}, ${formatZonedDateTime(t.startsAt, timeZone)} Uhr (${t.guests.length} ${t.guests.length === 1 ? "Gast" : "Gäste"})`,
-    guests: t.guests,
+    guests: toEntries(t.guests),
   }));
   const guestTrial = recentTrials.find((t) => t.id === gaeste);
 
@@ -80,14 +84,10 @@ export default async function InviteStudentsPage({
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-azure-800">Schüler einladen</h1>
-        <p className="mt-1 text-sm text-brand-600">
-          Wähle den Kurs und gib die Schüler ein, gern mehrere auf einmal. Der Einladungslink (14 Tage gültig) führt zur
-          Kursanmeldung; wer noch kein Konto hat, legt dabei eines an. Bezahlt wird wie gewohnt
-          {isAdmin ? ", außer du wählst „ohne Zahlung“" : ""}. Alternativ lädst du zu einer kostenlosen Probestunde ein.
-        </p>
-      </div>
+      <PageHeader
+        title="Schüler einladen"
+        description={`Zum Kurs (Anmeldung, bezahlt wird wie gewohnt${isAdmin ? ", außer du wählst „ohne Zahlung“" : ""}) oder zu einer kostenlosen Probestunde. Gern mehrere Schüler auf einmal.`}
+      />
 
       {courses.length === 0 ? (
         <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">
@@ -101,15 +101,17 @@ export default async function InviteStudentsPage({
             courses={courses.map((c) => ({
               id: c.id,
               title: c.isHidden ? `${c.title} (versteckt)` : c.title,
-              teacherName: c.teacher.name,
+              teacherName: callName(c.teacher),
             }))}
             initialCourseId={initialCourseId}
             emails={{ student_invite: inviteEmail, trial_invite: trialEmail }}
-            senderName={sender?.name ?? session.user.name ?? ""}
+            senderName={sender ? callName(sender) : (session.user.name ?? "")}
             guestSources={guestSources}
-            initialEntries={guestTrial?.guests ?? []}
+            initialEntries={toEntries(guestTrial?.guests ?? [])}
+            initialGuestSourceId={guestTrial?.id}
             trials={trialOptions}
             initialTrialId={preselectedTrial?.id}
+            initialMode={art === "probestunde" ? "probestunde" : "kurs"}
             allowFree={isAdmin}
             timeZoneHint={timeZone === "Europe/Berlin" ? "deutscher Zeit" : `deiner Zeitzone: ${timeZoneLabel(timeZone)}`}
           />

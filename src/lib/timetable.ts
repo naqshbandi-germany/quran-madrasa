@@ -146,8 +146,8 @@ export function buildTimetable(courses: TimetableCourse[], now: Date = new Date(
   // Hinweis auf Lehrkraefte in anderen Zeitzonen (z. B. Nordzypern), damit die Zeiten klar sind.
   const otherZones = [...new Set(courses.map((c) => teacherTimeZone(c.teacher)))].filter((tz) => tz !== DEFAULT_TIME_ZONE);
   const footnotes = [
-    otherZones.includes("Europe/Istanbul")
-      ? `Alle Zeiten in deutscher Zeit (MEZ/MESZ). Ein Teil des Unterrichts findet zu festen Zeiten in Nordzypern statt (Ortszeit UTC+3, ohne Zeitumstellung); dort ist es aktuell ${pluralHours(hoursAheadOfGermany("Europe/Istanbul", now))} später als in Deutschland.`
+    otherZones.includes("Asia/Famagusta")
+      ? `Alle Zeiten in deutscher Zeit (MEZ/MESZ). Ein Teil des Unterrichts findet zu festen Zeiten in Nordzypern statt; dort ist es ${pluralHours(hoursAheadOfGermany("Asia/Famagusta", now))} später als in Deutschland.`
       : "Alle Zeiten in deutscher Zeit (MEZ/MESZ).",
   ];
   const alternatives = ALTERNATIVE_TIMES.flatMap((alt) => {
