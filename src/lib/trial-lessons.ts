@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { formatReminderDate } from "@/lib/reminder-email";
 import { deliverEmail, EMAIL_FROM } from "@/lib/resend";
 import { trialSampleHtml, trialSampleShareText, trialSampleToken } from "@/lib/trial-samples";
-import { deleteZoomMeeting } from "@/lib/zoom";
+import { deleteZoomMeeting, updateZoomMeeting } from "@/lib/zoom";
 
 // Probestunden: ein Termin zu einem Kurs, zu dem eine oder mehrere Personen ohne Konto
 // eingeladen werden. Die Gaeste bekommen den Link zum Unterrichtsraum direkt per E-Mail.
@@ -203,6 +203,55 @@ export async function cancelTrialLesson(trialId: string, email?: EmailContentOpt
       console.error(`Absage der Probestunde an ${guest.email} fehlgeschlagen:`, err);
     }
   }
+}
+
+// Probestunde verschieben: neue Zeit und Dauer speichern, Erinnerungen neu ausloesen, das
+// Zoom-Meeting anpassen (der Link bleibt gleich) und alle Gaeste mit E-Mail informieren.
+// Gibt einen Hinweis zurueck, falls das Zoom-Meeting nicht angepasst werden konnte.
+export async function moveTrialLesson(trialId: string, startsAt: Date, durationMin: number) {
+  const trial = await prisma.trialLesson.findUnique({
+    where: { id: trialId },
+    include: { guests: true, course: { select: { title: true } } },
+  });
+  if (!trial || trial.canceledAt) return { ok: false as const, message: "Diese Probestunde gibt es nicht mehr." };
+
+  await prisma.trialLesson.update({
+    where: { id: trial.id },
+    data: { startsAt, durationMin, reminder24hSentAt: null, reminder1hSentAt: null },
+  });
+
+  let warning = "";
+  if (trial.zoomMeetingId) {
+    try {
+      await updateZoomMeeting(trial.zoomMeetingId, { topic: `Probestunde: ${trial.course.title}`, startsAt, durationMin });
+    } catch (err) {
+      console.error("Zoom-Meeting der Probestunde konnte nicht angepasst werden:", err);
+      warning = " Das Zoom-Meeting konnte nicht angepasst werden, der Link bleibt aber gültig.";
+    }
+  }
+
+  const render = await emailRenderer("trial_moved");
+  let sent = 0;
+  for (const guest of trial.guests) {
+    if (!guest.email) continue;
+    try {
+      await deliverEmail({
+        from: EMAIL_FROM,
+        to: guest.email,
+        ...render({
+          name: guest.name,
+          kurs: trial.course.title,
+          datum_alt: formatReminderDate(trial.startsAt),
+          datum: formatReminderDate(startsAt),
+          link: trial.joinUrl,
+        }),
+      });
+      sent++;
+    } catch (err) {
+      console.error(`Verschiebung der Probestunde an ${guest.email} fehlgeschlagen:`, err);
+    }
+  }
+  return { ok: true as const, sent, warning };
 }
 
 type TrialReminderField = "reminder24hSentAt" | "reminder1hSentAt";

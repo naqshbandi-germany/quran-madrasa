@@ -5,12 +5,14 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { TimeZoneNotice } from "@/components/time-zone-notice";
 import { TrialCancelButton } from "@/components/trial-cancel-button";
+import { TrialMoveButton } from "@/components/trial-move-button";
 import { editableEmail } from "@/lib/email-templates";
 import { prisma } from "@/lib/prisma";
 import { formatReminderDate } from "@/lib/reminder-email";
 import { removeTrialGuest, toggleTrialSampleListened } from "@/lib/trial-actions";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
-import { formatZonedDateTime } from "@/lib/schedule-time";
+import { formatZonedDateTime, toZonedInputValue } from "@/lib/schedule-time";
+import { timeZoneLabel } from "@/lib/time-zones";
 import { ACTION_BUTTON, PageHeader } from "@/components/page-header";
 import { SegmentedNav } from "@/components/segmented-nav";
 
@@ -260,6 +262,13 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
                               Raum öffnen
                             </a>
                             <CopyButton text={t.joinUrl} label="Link kopieren" />
+                            <TrialMoveButton
+                              trialId={t.id}
+                              startsAt={toZonedInputValue(t.startsAt, timeZone)}
+                              durationMin={t.durationMin}
+                              guestCount={t.guests.filter((g) => g.email).length}
+                              timeZoneHint={timeZone === "Europe/Berlin" ? "deutsche Zeit" : timeZoneLabel(timeZone)}
+                            />
                             <TrialCancelButton
                               trialId={t.id}
                               editable={cancelEmail}
