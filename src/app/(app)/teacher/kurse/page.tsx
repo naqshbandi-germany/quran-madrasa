@@ -18,6 +18,8 @@ import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedNav } from "@/components/segmented-nav";
 import { courseStatus, type CourseStatus } from "@/lib/course-status";
+import { TrashIcon } from "@/components/icons";
+import { ROW_ACTION, ROW_ACTION_DANGER, ROW_ACTIONS } from "@/components/row-action";
 
 export const metadata = { title: "Kurse" };
 export const dynamic = "force-dynamic";
@@ -128,10 +130,10 @@ export default async function CoursesPage({
                         ` · Laufzeit ${formatCoursePeriod(course.startsOn, course.endsOn)}`}
                     </p>
                   </div>
-                  <div className="flex gap-4">
+                  <div className={ROW_ACTIONS}>
                     <form action={togglePublish}>
                       <input type="hidden" name="courseId" value={course.id} />
-                      <button className="font-medium text-brand-700 underline">
+                      <button className={ROW_ACTION}>
                         {course.isPublished
                           ? "Auf Entwurf setzen"
                           : "Zur Anmeldung öffnen"}
@@ -142,16 +144,18 @@ export default async function CoursesPage({
                         <input type="hidden" name="courseId" value={course.id} />
                         <ConfirmButton
                           message={`Den Kurs „${course.title}“ wirklich endgültig löschen? Alle Sitzungen, Probestunden, Einladungen, die Warteliste und Leseproben werden mitgelöscht.`}
-                          className="font-medium text-red-800 underline hover:text-red-700"
+                          className={ROW_ACTION_DANGER}
                         >
+                          <TrashIcon />
                           Löschen
                         </ConfirmButton>
                       </form>
                     ) : (
                       <Link
                         href={`/teacher/courses/${course.id}/einstellungen#loeschen`}
-                        className="font-medium text-red-800 underline hover:text-red-700"
+                        className={ROW_ACTION_DANGER}
                       >
+                        <TrashIcon />
                         Löschen
                       </Link>
                     )}
@@ -263,7 +267,7 @@ export default async function CoursesPage({
         </ul>
       )}
 
-      <section id="neuer-kurs" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
+      <section id="neuer-kurs" className="max-w-4xl scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-4 font-semibold text-azure-800">
           Neuen Kurs anlegen
         </h2>

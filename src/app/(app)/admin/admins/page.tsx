@@ -51,7 +51,7 @@ export default async function AdminAdminsPage() {
         </ul>
       </section>
 
-      <section id="admin-einladen" className="scroll-mt-6 border border-gold-400/40 bg-white p-5">
+      <section id="admin-einladen" className="max-w-4xl scroll-mt-6 border border-gold-400/40 bg-white p-5">
         <h2 className="mb-2 font-semibold text-azure-800">Admin einladen</h2>
         <p className="mb-3 text-sm text-brand-600">
           Admins haben alle Rechte. Die Person bekommt einen Link (7 Tage gültig, einmal nutzbar), über den sie ihr eigenes

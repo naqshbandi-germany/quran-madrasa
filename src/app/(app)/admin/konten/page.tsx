@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { startViewAs } from "@/lib/view-as-actions";
+import { TrashIcon } from "@/components/icons";
+import { ROW_ACTION, ROW_ACTION_DANGER, ROW_ACTIONS } from "@/components/row-action";
 
 export const dynamic = "force-dynamic";
 
@@ -105,12 +107,13 @@ export default async function AccountsPage({
                     </p>
                   </div>
                   {user.role !== "ADMIN" && user.id !== session.user.id && (
-                    <div className="flex shrink-0 items-center gap-4">
+                    <div className={`${ROW_ACTIONS} shrink-0`}>
                       <form action={startViewAs}>
                         <input type="hidden" name="userId" value={user.id} />
-                        <button className="font-medium text-azure-800 underline">Ansehen als</button>
+                        <button className={ROW_ACTION}>Ansehen als</button>
                       </form>
-                      <Link href={`/admin/konten/${user.id}`} className="font-medium text-red-800 underline">
+                      <Link href={`/admin/konten/${user.id}`} className={ROW_ACTION_DANGER}>
+                        <TrashIcon />
                         Konto löschen …
                       </Link>
                     </div>

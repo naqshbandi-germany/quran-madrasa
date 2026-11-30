@@ -52,7 +52,7 @@ export default async function CourseMessagesPage({
   const preselected = enrollments.some((e) => e.participantId === an) ? [an!] : undefined;
 
   return (
-    <div className="space-y-8">
+    <div className="max-w-4xl space-y-8">
       <section aria-labelledby="mail" className="space-y-4">
         <h2 id="mail" className="font-semibold text-azure-800">
           E-Mail an Teilnehmer

@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { NotificationsFeed } from "@/components/notifications-feed";
 import { prisma } from "@/lib/prisma";
 import { CourseStatusBadge } from "@/components/course-status-badge";
+import { ROW_ACTION } from "@/components/row-action";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function TeacherPage() {
                     <CourseStatusBadge course={course} /> {course._count.enrollments} eingeschriebene Schüler
                   </p>
                 </div>
-                <Link href={`/teacher/courses/${course.id}`} className="text-sm font-medium text-brand-700 underline">
+                <Link href={`/teacher/courses/${course.id}`} className={ROW_ACTION}>
                   Verwalten
                 </Link>
               </li>

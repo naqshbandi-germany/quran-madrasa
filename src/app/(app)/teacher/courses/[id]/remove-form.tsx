@@ -1,5 +1,6 @@
 import { ConfirmButton } from "@/components/confirm-button";
 import { TrashIcon } from "@/components/icons";
+import { ROW_ACTION_DANGER } from "@/components/row-action";
 
 // Entfernen-Aktion mit Papierkorb-Symbol und Text, fragt vor dem Loeschen nach.
 export function RemoveForm({
@@ -20,7 +21,7 @@ export function RemoveForm({
       ))}
       <ConfirmButton
         message={message}
-        className="inline-flex items-center gap-1.5 font-medium text-red-800 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+        className={ROW_ACTION_DANGER}
       >
         <TrashIcon />
         {label}
