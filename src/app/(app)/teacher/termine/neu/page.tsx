@@ -89,7 +89,10 @@ export default async function NewAppointmentPage({ searchParams }: { searchParam
                 {trialCourses.length === 0 ? (
                   <p className="text-sm text-brand-600">Dafür muss ein Kurs veröffentlicht sein (auch versteckt).</p>
                 ) : (
-                  <TrialCreateForm courses={trialCourses} />
+                  <TrialCreateForm
+                    courses={trialCourses}
+                    timeZoneHint={timeZone === "Europe/Berlin" ? "deutscher Zeit" : `deiner Zeitzone: ${timeZoneLabel(timeZone)}`}
+                  />
                 )}
               </section>
             ),

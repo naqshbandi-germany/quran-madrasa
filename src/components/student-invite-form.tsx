@@ -11,7 +11,6 @@ import {
 } from "react";
 
 import { CopyButton } from "@/components/copy-button";
-import { DateTimeField } from "@/components/date-time-fields";
 import { EmailPreview } from "@/components/email-preview";
 import { PencilIcon, XIcon } from "@/components/icons";
 import { SampleRangeFields } from "@/components/sample-range-fields";
@@ -24,6 +23,7 @@ import {
 } from "@/lib/invite-actions";
 import type { KnownInvitee } from "@/lib/invitees";
 import { SAMPLE_WHEN, sampleBlockHtml } from "@/lib/sample-block";
+import { TrialSlotFields } from "@/components/trial-slot-fields";
 
 // guestId: aus einer Probestunde uebernommen, die Einladung wird mit dem Gast verknuepft.
 type Entry = { name: string; email: string; guestId?: string };
@@ -635,43 +635,16 @@ export function StudentInviteForm({
                   Unterrichtsraum.
                 </p>
               ) : (
-                <>
-                  <div className="flex flex-wrap gap-3">
-                    <div className="min-w-[20rem] text-sm text-brand-800">
-                      <label htmlFor="probestunde-date">
-                        Datum und Uhrzeit
-                      </label>
-                      <DateTimeField
-                        name="trialStartsAt"
-                        idPrefix="probestunde"
-                        value={trialStartsAt}
-                        onChange={setTrialStartsAt}
-                        notBefore="today"
-                      />
-                    </div>
-                    <label className="text-sm text-brand-800">
-                      Dauer
-                      <select
-                        name="trialDuration"
-                        value={trialDuration}
-                        onChange={(e) => setTrialDuration(e.target.value)}
-                        className={`${INPUT} mt-1 block`}
-                      >
-                        <option value="30">30 Minuten</option>
-                        <option value="45">45 Minuten</option>
-                        <option value="60">60 Minuten</option>
-                      </select>
-                    </label>
-                  </div>
-                  <p className="text-xs text-brand-600">
-                    Ein gemeinsamer Termin für alle Eingeladenen
-                    {timeZoneHint ? `, Uhrzeit in ${timeZoneHint}` : ""}. Die
-                    Eingeladenen brauchen kein Konto: Sie bekommen den Link zum
-                    Unterrichtsraum mit Kalendereintrag und werden einen Tag und
-                    eine Stunde vorher erinnert. Die Probestunde erscheint unter
-                    „Termine“.
-                  </p>
-                </>
+                <TrialSlotFields
+                  idPrefix="probestunde"
+                  startsAtName="trialStartsAt"
+                  durationName="trialDuration"
+                  startsAt={trialStartsAt}
+                  onStartsAtChange={setTrialStartsAt}
+                  duration={trialDuration}
+                  onDurationChange={setTrialDuration}
+                  timeZoneHint={timeZoneHint}
+                />
               )}
             </div>
           </div>

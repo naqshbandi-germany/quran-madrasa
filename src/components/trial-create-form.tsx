@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 
-import { DateTimeField, fieldClass } from "@/components/date-time-fields";
+import { fieldClass } from "@/components/date-time-fields";
+import { TrialSlotFields } from "@/components/trial-slot-fields";
 import { createEmptyTrial, type CreateTrialState } from "@/lib/trial-actions";
 
 const INITIAL: CreateTrialState = {};
@@ -10,7 +11,13 @@ const INITIAL: CreateTrialState = {};
 // Probestunde anlegen (Termine > Termin anlegen): Kurs, Termin und Dauer. Gaeste sind optional:
 // "Anlegen" legt sie leer an, "Anlegen und Schüler einladen" fuehrt danach zur Einladung mit der
 // neuen Probestunde vorausgewaehlt.
-export function TrialCreateForm({ courses }: { courses: { id: string; title: string }[] }) {
+export function TrialCreateForm({
+  courses,
+  timeZoneHint,
+}: {
+  courses: { id: string; title: string }[];
+  timeZoneHint?: string;
+}) {
   const [state, action, pending] = useActionState(createEmptyTrial, INITIAL);
   const [courseId, setCourseId] = useState(courses.length === 1 ? courses[0].id : "");
   const [startsAt, setStartsAt] = useState("");
@@ -43,32 +50,19 @@ export function TrialCreateForm({ courses }: { courses: { id: string; title: str
         </select>
         {errors.courseId && <span className="mt-1 text-sm text-red-700">{errors.courseId}</span>}
       </label>
-      <div className="flex flex-col text-brand-700">
-        <label htmlFor="probestunde-neu-date">Datum und Uhrzeit</label>
-        <DateTimeField
-          name="startsAt"
+      <div className="col-span-full">
+        <TrialSlotFields
           idPrefix="probestunde-neu"
-          value={startsAt}
-          onChange={setStartsAt}
-          notBefore="today"
-          invalid={Boolean(errors.startsAt)}
+          startsAtName="startsAt"
+          durationName="durationMin"
+          startsAt={startsAt}
+          onStartsAtChange={setStartsAt}
+          duration={duration}
+          onDurationChange={setDuration}
+          timeZoneHint={timeZoneHint}
+          error={errors.startsAt}
         />
-        {errors.startsAt && <span className="mt-1 text-sm text-red-700">{errors.startsAt}</span>}
       </div>
-      <label className="flex flex-col text-brand-700">
-        Dauer
-        <select name="durationMin" value={duration} onChange={(e) => setDuration(e.target.value)} className={fieldClass()}>
-          {[30, 45, 60].map((d) => (
-            <option key={d} value={d}>
-              {d} Minuten
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="col-span-full text-brand-600">
-        Es entsteht sofort ein Zoom-Link. Gäste kannst du gleich oder später einladen (unter Termine bei der Probestunde
-        „Weitere einladen“).
-      </p>
       <div className="col-span-full flex flex-wrap gap-3">
         <button name="next" value="einladen" disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
           {pending ? "Einen Moment …" : "Anlegen und Schüler einladen"}
