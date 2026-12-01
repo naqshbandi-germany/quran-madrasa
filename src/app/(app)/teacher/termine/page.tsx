@@ -6,7 +6,7 @@ import { ClipboardCheckIcon, ExternalLinkIcon, TrashIcon, UserPlusIcon } from "@
 import { ROW_ACTION, ROW_ACTION_DANGER, ROW_ACTIONS, RowActionLink } from "@/components/row-action";
 import { RowToggle, RowToggleText } from "@/components/row-toggle";
 import { CopyButton } from "@/components/copy-button";
-import { TimeZoneNotice } from "@/components/time-zone-notice";
+import { TimeZoneNotice, TimeZoneToggle } from "@/components/time-zone-notice";
 import { TrialCancelButton } from "@/components/trial-cancel-button";
 import { TrialMoveButton } from "@/components/trial-move-button";
 import { editableEmail } from "@/lib/email-templates";
@@ -72,6 +72,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
     <div className="space-y-8">
       <PageHeader
         title="Termine"
+        stickyExtra={<TimeZoneToggle ownTimeZone={ownTimeZone} showingOwn={showingOwn} />}
         description={`${past ? "Termine der letzten 60 Tage." : "Kommende Kursstunden und Probestunden."} ${isAdmin ? "Alle Kurse." : "Deine Kurse."}`}
         actions={
           <>

@@ -7,7 +7,8 @@ import { DateTimeField } from "@/components/date-time-fields";
 import { EditableRow } from "@/components/editable-row";
 import { SeriesForm } from "@/components/series-form";
 import { SingleSessionForm } from "@/components/session-forms";
-import { TimeZoneNotice } from "@/components/time-zone-notice";
+import { StickyOnScroll } from "@/components/sticky-on-scroll";
+import { TimeZoneNotice, TimeZoneToggle } from "@/components/time-zone-notice";
 import { isZoomProvider } from "@/lib/classroom";
 import { requireManagedCourse } from "@/lib/course-manage";
 import { prisma } from "@/lib/prisma";
@@ -239,10 +240,21 @@ export default async function CourseSessionsPage({
       )}
       <TimeZoneNotice timeZone={viewTimeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
 
-      <div className="flex flex-wrap justify-end gap-3">
-        <JumpToButton targetId="neue-serie">Neue Terminserie</JumpToButton>
-        <JumpToButton targetId="neue-stunde">Einzelne Stunde</JumpToButton>
-      </div>
+      <StickyOnScroll
+        title={course.title}
+        extra={<TimeZoneToggle ownTimeZone={ownTimeZone} showingOwn={showingOwn} />}
+        actions={
+          <>
+            <JumpToButton targetId="neue-serie">Neue Terminserie</JumpToButton>
+            <JumpToButton targetId="neue-stunde">Einzelne Stunde</JumpToButton>
+          </>
+        }
+      >
+        <div className="flex flex-wrap justify-end gap-3">
+          <JumpToButton targetId="neue-serie">Neue Terminserie</JumpToButton>
+          <JumpToButton targetId="neue-stunde">Einzelne Stunde</JumpToButton>
+        </div>
+      </StickyOnScroll>
 
       {/* Kursstatus */}
       <section className={`${BOX} space-y-3`}>
