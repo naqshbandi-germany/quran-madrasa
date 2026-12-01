@@ -12,7 +12,7 @@ import { deleteZoomMeeting, updateZoomMeeting } from "@/lib/zoom";
 // Probestunden: ein Termin zu einem Kurs, zu dem eine oder mehrere Personen ohne Konto
 // eingeladen werden. Die Gaeste bekommen den Link zum Unterrichtsraum direkt per E-Mail.
 
-export const TRIAL_DURATIONS = [30, 45, 60] as const;
+export { TRIAL_DURATIONS } from "@/lib/trial-durations";
 
 // sampleRequest: erbetene Hoerprobe, z. B. "Sure 67 Al-Mulk, Verse 1–10" (optional).
 export type TrialGuestInput = { name: string; email: string; sampleRequest?: string | null };

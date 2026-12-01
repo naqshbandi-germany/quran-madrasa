@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { emailOptionsFromForm } from "@/lib/email-override";
 import { prisma } from "@/lib/prisma";
 import { deleteSampleAudio } from "@/lib/reading-samples";
 import { parseZonedDateTime } from "@/lib/schedule-time";
-import { cancelTrialLesson, moveTrialLesson } from "@/lib/trial-lessons";
+import { cancelTrialLesson, createTrialLesson, moveTrialLesson, TRIAL_DURATIONS } from "@/lib/trial-lessons";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 
 export type CancelTrialState = { ok: boolean; message: string } | null;
@@ -28,6 +29,53 @@ export async function cancelTrial(_prev: CancelTrialState, formData: FormData): 
   await cancelTrialLesson(id, email.options);
   revalidatePath("/teacher/termine");
   return { ok: true, message: "Die Probestunde ist abgesagt." };
+}
+
+export type CreateTrialState = { errors?: Partial<Record<"courseId" | "startsAt" | "form", string>> };
+
+// Probestunde ohne Gaeste anlegen (Termine > Termin anlegen > Probestunde). Mit "einladen" geht es
+// danach direkt zu "Schüler einladen", die neue Probestunde ist dort vorausgewaehlt.
+export async function createEmptyTrial(_prev: CreateTrialState, formData: FormData): Promise<CreateTrialState> {
+  const session = await auth();
+  if (!session || (session.user.role !== "TEACHER" && session.user.role !== "ADMIN")) {
+    throw new Error("Nicht berechtigt.");
+  }
+  const courseId = String(formData.get("courseId") ?? "");
+  if (!courseId) return { errors: { courseId: "Bitte einen Kurs wählen." } };
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { teacherId: true } });
+  if (!course) return { errors: { courseId: "Diesen Kurs gibt es nicht." } };
+  if (session.user.role !== "ADMIN" && course.teacherId !== session.user.id) throw new Error("Nicht berechtigt.");
+
+  const { timeZone } = await resolveViewTimeZone(session.user.id);
+  let startsAt: Date;
+  try {
+    startsAt = parseZonedDateTime(String(formData.get("startsAt") ?? ""), timeZone);
+  } catch {
+    return { errors: { startsAt: "Bitte Datum und Uhrzeit angeben." } };
+  }
+  if (startsAt.getTime() < Date.now() + 15 * 60_000) {
+    return { errors: { startsAt: "Die Probestunde muss mindestens 15 Minuten in der Zukunft liegen." } };
+  }
+  const durationValue = Number(formData.get("durationMin"));
+  const durationMin = (TRIAL_DURATIONS as readonly number[]).includes(durationValue) ? durationValue : 30;
+
+  let trialId: string;
+  try {
+    const { trial } = await createTrialLesson({
+      courseId,
+      createdById: session.user.id,
+      startsAt,
+      durationMin,
+      guests: [],
+      delivery: "link",
+    });
+    trialId = trial.id;
+  } catch (err) {
+    return { errors: { form: `Die Probestunde wurde nicht angelegt: ${err instanceof Error ? err.message : String(err)}` } };
+  }
+  revalidatePath("/teacher/termine");
+  if (formData.get("next") === "einladen") redirect(`/teacher/schueler/einladen?probestunde=${trialId}`);
+  redirect("/teacher/termine");
 }
 
 export type MoveTrialState = { ok: boolean; message: string } | null;

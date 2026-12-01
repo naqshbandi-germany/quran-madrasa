@@ -95,10 +95,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
+        <header id="app-header" className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
           <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-4 sm:px-8">
             <AppBreadcrumbs names={crumbNames} />
           </div>
+          {/* Kompakter Seitenkopf beim Scrollen (StickyOnScroll), ueber dem Inhalt ohne ihn zu verschieben */}
+          <div
+            id="sticky-page-bar"
+            className="absolute inset-x-0 top-full hidden border-b border-brand-200 bg-white shadow-sm lg:block lg:empty:hidden"
+          />
         </header>
 
         <main className="flex-1 px-4 py-8 sm:px-8 sm:py-10">
