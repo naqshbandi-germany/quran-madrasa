@@ -32,8 +32,26 @@ export async function loadFamilyTiers(priceId: string): Promise<FamilyTier[] | n
     console.error(`Staffel des Stripe-Preises ${priceId} konnte nicht geladen werden:`, err);
     return null;
   }
-  tierCache.set(priceId, { at: Date.now(), tiers });
+  // Nur gueltige Staffeln merken, damit eine in Stripe korrigierte Preis-ID sofort wirkt.
+  if (tiers) tierCache.set(priceId, { at: Date.now(), tiers });
   return tiers;
+}
+
+// Fuer die Fehlermeldung in den Kurs-Einstellungen: warum ein Preis nicht als Familienpreis taugt.
+// Nennt die Antwort von Stripe und die Art des Schluessels (Test oder Live), nie den Schluessel selbst.
+export async function explainFamilyPrice(priceId: string) {
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  const mode = key.startsWith("sk_test_") || key.startsWith("rk_test_") ? "Test" : key ? "Live" : "kein Schlüssel";
+  try {
+    const price = await getStripe().prices.retrieve(priceId, { expand: ["tiers"] });
+    if (price.billing_scheme !== "tiered") return `Stripe kennt den Preis, er ist aber nicht gestaffelt (Website nutzt ${mode}-Schlüssel).`;
+    if (price.tiers_mode !== "graduated") return `Stripe kennt den Preis, das Preismodell ist aber „${price.tiers_mode}“ statt „Gestaffelt“ (Website nutzt ${mode}-Schlüssel).`;
+    if (price.recurring?.interval !== "month") return `Stripe kennt den Preis, er ist aber nicht monatlich (Website nutzt ${mode}-Schlüssel).`;
+    return `Der Preis sieht richtig aus (Website nutzt ${mode}-Schlüssel). Bitte noch einmal speichern.`;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return `Stripe meldet: ${detail} (Website nutzt ${mode}-Schlüssel).`;
+  }
 }
 
 const OPEN_STATUSES: Stripe.Subscription.Status[] = ["active", "trialing", "past_due"];

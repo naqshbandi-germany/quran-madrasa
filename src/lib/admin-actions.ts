@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { auth } from "@/auth";
 import { generateAccessCode } from "@/lib/course-access";
-import { loadFamilyTiers } from "@/lib/family-pricing";
+import { explainFamilyPrice, loadFamilyTiers } from "@/lib/family-pricing";
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "@/lib/time-zones";
 import { prisma } from "@/lib/prisma";
 
@@ -187,7 +187,7 @@ export async function updateCourseSettings(formData: FormData) {
   // Familienpreis braucht einen gestaffelten Stripe-Preis (sonst stimmt die Anzeige nicht).
   if (formData.get("familyPricing") === "on" && parsed.stripePriceId && !(await loadFamilyTiers(parsed.stripePriceId))) {
     fail(
-      `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} ist kein gestaffelter Monatspreis oder wurde nicht gefunden. Für den Familienpreis braucht es in Stripe einen Preis mit Preismodell „Gestaffelt“ (nicht „Volumen“), monatlich, im selben Modus (Test bzw. Live) wie die Website.`,
+      `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} taugt nicht als Familienpreis. ${await explainFamilyPrice(parsed.stripePriceId!)} Nötig ist ein Preis mit Preismodell „Gestaffelt“, monatlich, im selben Stripe-Konto bzw. derselben Sandbox wie der Schlüssel der Website.`,
     );
   }
 
