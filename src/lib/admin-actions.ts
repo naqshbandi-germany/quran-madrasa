@@ -168,23 +168,26 @@ export async function updateCourseSettings(formData: FormData) {
     isHidden: formData.get("isHidden") === "on",
     teacherId: formData.get("teacherId") || undefined,
   });
+  // Fehler als Hinweis oben im Reiter Einstellungen statt einer Fehlerseite.
+  const fail = (message: string): never =>
+    redirect(`/teacher/courses/${parsed.courseId}/einstellungen?fehler=${encodeURIComponent(message)}`);
   // Lehrkraft wechseln (nur Lehrkraefte und Admins kommen in Frage).
   if (parsed.teacherId) {
     const teacher = await prisma.user.findFirst({
       where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
       select: { id: true },
     });
-    if (!teacher) throw new Error("Diese Lehrkraft gibt es nicht.");
+    if (!teacher) fail("Diese Lehrkraft gibt es nicht.");
   }
 
   if (parsed.signupFee && !parsed.signupFeePriceId) {
-    throw new Error("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
+    fail("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
   }
 
   // Familienpreis braucht einen gestaffelten Stripe-Preis (sonst stimmt die Anzeige nicht).
   if (formData.get("familyPricing") === "on" && parsed.stripePriceId && !(await loadFamilyTiers(parsed.stripePriceId))) {
-    throw new Error(
-      "Für den Familienpreis muss die Stripe-Preis-ID ein gestaffelter Preis sein (Preismodell „Gestaffelt“, monatlich).",
+    fail(
+      `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} ist kein gestaffelter Monatspreis oder wurde nicht gefunden. Für den Familienpreis braucht es in Stripe einen Preis mit Preismodell „Gestaffelt“ (nicht „Volumen“), monatlich, im selben Modus (Test bzw. Live) wie die Website.`,
     );
   }
 

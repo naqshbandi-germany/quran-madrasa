@@ -213,6 +213,11 @@ export default async function CoursesPage({
                           className="mt-1 w-full border border-brand-300 px-3 py-1.5 font-mono"
                         />
                       </label>
+                      <input type="hidden" name="familyPricingField" value="1" />
+                      <label className="flex items-center gap-2 text-brand-700 sm:col-span-2">
+                        <input type="checkbox" name="familyPricing" defaultChecked={course.familyPricing} />
+                        Kinderkurs mit Familienpreis (Stripe-Preis muss gestaffelt sein)
+                      </label>
                       <label className="text-brand-700">
                         Höchstzahl Teilnehmer (leer = unbegrenzt)
                         <input
