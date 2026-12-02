@@ -412,6 +412,14 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
                   </li>
                 ))}
               </ul>
+              {/* Zurueck zu Schritt 1, um weitere Kinder oder Personen dazuzunehmen */}
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="mt-2 text-sm font-medium text-azure-800 underline underline-offset-2 hover:text-azure-700"
+              >
+                + Weitere Person hinzufügen
+              </button>
               {!isFree && (
               <>
               {family ? (
