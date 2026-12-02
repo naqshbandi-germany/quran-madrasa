@@ -211,6 +211,10 @@ export async function updateCourseSettings(formData: FormData) {
 
   revalidateCoursePages(course.slug);
   revalidatePath(`/teacher/courses/${course.id}`, "layout");
+  // Aus dem Reiter Einstellungen: Erfolg anzeigen (und eine alte Fehlermeldung in der Adresse loswerden).
+  if (formData.get("from") === "einstellungen") {
+    redirect(`/teacher/courses/${course.id}/einstellungen?hinweis=${encodeURIComponent("Gespeichert.")}`);
+  }
 }
 
 // Neuer geheimer Link fuer einen versteckten Kurs; der alte Link funktioniert danach nicht mehr.
