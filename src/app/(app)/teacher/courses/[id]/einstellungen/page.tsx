@@ -95,6 +95,7 @@ export default async function CourseSettingsPage({
           </div>
           <form action={updateCourseSettings} className="grid gap-4 text-sm sm:grid-cols-2">
             <input type="hidden" name="courseId" value={course.id} />
+            <input type="hidden" name="from" value="einstellungen" />
             <label className="font-medium text-brand-700">
               Preis pro Monat in € (0 = kostenlos)
               <input name="price" inputMode="decimal" defaultValue={euro(course.priceCents)} className={INPUT} />
