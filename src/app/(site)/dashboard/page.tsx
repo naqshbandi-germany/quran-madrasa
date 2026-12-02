@@ -3,6 +3,7 @@ import Link from "next/link";
 import { randomBytes } from "node:crypto";
 
 import { auth } from "@/auth";
+import { CheckoutPending } from "./checkout-pending";
 import { CopyButton } from "@/components/copy-button";
 import { getAppUrl } from "@/lib/app-url";
 import { prisma } from "@/lib/prisma";
@@ -17,9 +18,10 @@ function formatDateTime(date: Date) {
   return `${formatGermanDateTime(date)} Uhr`;
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ checkout?: string }> }) {
   const session = await auth();
   if (!session) return null;
+  const { checkout } = await searchParams;
 
   const enrollments = await prisma.enrollment.findMany({
     where: { userId: session.user.id },
@@ -87,6 +89,10 @@ export default async function DashboardPage() {
     calendarUrl = `${getAppUrl()}/api/kalender/${token}.ics`;
   }
 
+  // Gerade erst eingeschrieben (Rueckkehr von der Zahlung)?
+  const recentSince = new Date(new Date().getTime() - 15 * 60_000);
+  const justEnrolled = enrollments.some((e) => e.createdAt > recentSince);
+
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
@@ -96,7 +102,17 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      {enrollments.length === 0 && (
+      {/* Rueckkehr von der Zahlung: Erfolg zeigen bzw. warten, bis die Einschreibung da ist. */}
+      {checkout === "success" &&
+        (justEnrolled ? (
+          <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-3 text-sm text-green-900">
+            Willkommen! Die Anmeldung hat geklappt. Eine Bestätigung mit den nächsten Terminen ist per E-Mail unterwegs.
+          </p>
+        ) : (
+          <CheckoutPending />
+        ))}
+
+      {enrollments.length === 0 && checkout !== "success" && (
         <p className="text-brand-600">
           Du bist noch in keinem Kurs eingeschrieben. Schau dir das{" "}
           <Link href="/" className="underline">
