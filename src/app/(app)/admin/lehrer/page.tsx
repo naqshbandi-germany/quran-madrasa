@@ -10,6 +10,7 @@ import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
 import { TrashIcon } from "@/components/icons";
 import { ROW_ACTION_DANGER } from "@/components/row-action";
+import { SubmitButton } from "@/components/submit-button";
 
 export const metadata = { title: "Lehrer" };
 export const dynamic = "force-dynamic";
@@ -97,9 +98,9 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
                     rows={2}
                     className="border border-brand-300 px-3 py-2 text-sm sm:col-span-2"
                   />
-                  <button className="btn-primary px-4 py-1.5 text-sm sm:col-span-2 sm:w-fit">
+                  <SubmitButton className="btn-primary px-4 py-1.5 text-sm" wrapperClassName="sm:col-span-2">
                     Profil speichern
-                  </button>
+                  </SubmitButton>
                 </form>
                 <div className="mt-3 border-t border-brand-100 pt-3">
                   <p className="mb-2 text-xs text-brand-600">

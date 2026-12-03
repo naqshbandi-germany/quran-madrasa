@@ -2,6 +2,7 @@
 
 import { useActionState, useMemo, useRef, useState } from "react";
 
+import { ActionButton, FormFeedback } from "@/components/submit-button";
 import { exampleValues, type EmailContent, type EmailTemplateKey } from "@/lib/email-defaults";
 import { renderEmail } from "@/lib/email-render";
 import { emailTemplateAction, type EmailTemplateResult } from "@/lib/email-template-actions";
@@ -35,6 +36,7 @@ export function EmailTemplateEditor({
 }) {
   const [content, setContent] = useState<EmailContent>(initial);
   const [focused, setFocused] = useState<Field>("body");
+  const [intent, setIntent] = useState<"save" | "test" | "reset">("save");
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const buttonRef = useRef<HTMLInputElement>(null);
@@ -140,32 +142,37 @@ export function EmailTemplateEditor({
             {state.errors?.footer && <p className={ERROR}>{state.errors.footer}</p>}
           </label>
 
-          {state.message && (
-            <p
-              role={state.ok ? "status" : "alert"}
-              className={`px-3 py-2 text-sm ${state.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900"}`}
-            >
-              {state.message}
-            </p>
-          )}
-
           <div className="flex flex-wrap items-center gap-3">
-            <button name="intent" value="save" disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
-              {pending ? "Bitte warten …" : "Speichern"}
-            </button>
-            <button
+            <ActionButton
+              name="intent"
+              value="save"
+              pending={pending}
+              active={intent === "save"}
+              onClick={() => setIntent("save")}
+              className="btn-primary px-4 py-2"
+            >
+              Speichern
+            </ActionButton>
+            <ActionButton
               name="intent"
               value="test"
-              disabled={pending}
-              className="border border-brand-300 px-4 py-2 text-sm text-brand-900 hover:bg-brand-50 disabled:opacity-60"
+              pending={pending}
+              active={intent === "test"}
+              pendingLabel="Wird gesendet …"
+              onClick={() => setIntent("test")}
+              className="border border-brand-300 px-4 py-2 text-sm text-brand-900 hover:bg-brand-50"
             >
               Testmail an mich
-            </button>
-            <button
+            </ActionButton>
+            <ActionButton
               name="intent"
               value="reset"
-              disabled={pending || (!isCustom && isDefault)}
+              pending={pending}
+              active={intent === "reset"}
+              pendingLabel="Wird zurückgesetzt …"
+              disabled={!isCustom && isDefault}
               onClick={(event) => {
+                setIntent("reset");
                 if (
                   !window.confirm(
                     scope === "teacher"
@@ -176,11 +183,12 @@ export function EmailTemplateEditor({
                   event.preventDefault();
                 }
               }}
-              className="text-sm text-brand-700 underline disabled:no-underline disabled:opacity-50"
+              className="text-sm text-brand-700 underline disabled:no-underline"
             >
               {scope === "teacher" ? "Eigene Vorlage löschen" : "Auf Standard zurücksetzen"}
-            </button>
+            </ActionButton>
           </div>
+          <FormFeedback state={state} pending={pending} />
         </div>
 
         <aside className="text-sm">

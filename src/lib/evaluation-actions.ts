@@ -2,7 +2,6 @@
 
 import { AttendanceStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/auth";
@@ -104,5 +103,4 @@ export async function saveSessionEvaluation(formData: FormData) {
   revalidatePath(`/teacher/courses/${classSession.course.id}`);
   revalidatePath(`/teacher/courses/${classSession.course.id}/sitzungen/${sessionId}`);
   revalidatePath("/dashboard", "layout");
-  redirect(`/teacher/courses/${classSession.course.id}/sitzungen/${sessionId}?gespeichert=1`);
 }

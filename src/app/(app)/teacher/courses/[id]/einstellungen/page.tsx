@@ -5,6 +5,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import { CourseDetailsForm } from "@/components/course-details-form";
 import { CourseStatusBadge } from "@/components/course-status-badge";
+import { ActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import { regenerateAccessCode, updateCourseSettings } from "@/lib/admin-actions";
 import { getAppUrl } from "@/lib/app-url";
 import { deleteCourse, promoteCourse } from "@/lib/course-manage-actions";
@@ -93,7 +95,7 @@ export default async function CourseSettingsPage({
             </h2>
             <p className="text-sm text-brand-600">Nur für Admins sichtbar.</p>
           </div>
-          <form action={updateCourseSettings} className="grid gap-4 text-sm sm:grid-cols-2">
+          <ActionForm action={updateCourseSettings} className="grid gap-4 text-sm sm:grid-cols-2">
             <input type="hidden" name="courseId" value={course.id} />
             <label className="font-medium text-brand-700">
               Preis pro Monat in € (0 = kostenlos)
@@ -133,8 +135,8 @@ export default async function CourseSettingsPage({
               <input type="checkbox" name="isHidden" defaultChecked={course.isHidden} />
               Versteckt (nur über geheimen Link erreichbar)
             </label>
-            <button className="btn-primary px-5 py-2.5 sm:col-span-2 sm:w-fit">Speichern</button>
-          </form>
+            <SubmitButton wrapperClassName="sm:col-span-2">Speichern</SubmitButton>
+          </ActionForm>
           {secretLink && (
             <div className="border-t border-brand-200 pt-4 text-sm">
               <p className="text-brand-700">Geheimer Link (der Kurs muss außerdem veröffentlicht sein):</p>

@@ -17,6 +17,7 @@ import {
 } from "@/lib/participant-rules";
 
 import { EmbeddedPayment } from "./embedded-payment";
+import { ActionButton } from "@/components/submit-button";
 
 type SavedParticipant = {
   id: string;
@@ -440,9 +441,15 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
               >
                 Zurück
               </button>
-              <button type="button" onClick={submit} disabled={loading} className={PRIMARY_BUTTON}>
-                {loading ? "Einen Moment …" : isFree ? "Kostenlos anmelden" : "Zahlungspflichtig anmelden"}
-              </button>
+              <ActionButton
+                type="button"
+                onClick={submit}
+                pending={loading}
+                pendingLabel="Einen Moment …"
+                className={PRIMARY_BUTTON}
+              >
+                {isFree ? "Kostenlos anmelden" : "Zahlungspflichtig anmelden"}
+              </ActionButton>
             </div>
           </>
         )}
@@ -470,14 +477,15 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <span>Klappt etwas nicht, z. B. das automatische Ausfüllen?</span>
-                  <button
+                  <ActionButton
                     type="button"
                     onClick={() => openHostedPayment(payment.sessionId)}
-                    disabled={loading}
-                    className="border border-azure-800 bg-white px-4 py-2 font-medium text-azure-800 transition hover:bg-azure-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60"
+                    pending={loading}
+                    pendingLabel="Einen Moment …"
+                    className="border border-azure-800 bg-white px-4 py-2 font-medium text-azure-800 transition hover:bg-azure-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
                   >
-                    {loading ? "Einen Moment …" : "Auf der Stripe-Seite bezahlen"}
-                  </button>
+                    Auf der Stripe-Seite bezahlen
+                  </ActionButton>
                 </div>
               </div>
             </EmbeddedPayment>

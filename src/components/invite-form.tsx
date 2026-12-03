@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import type { InviteState } from "@/lib/invite-actions";
+import { ActionButton } from "@/components/submit-button";
 
 // Formular zum Einladen: dieselben Felder, zwei Wege. "Per E-Mail einladen" verschickt die
 // Einladung, "Link erstellen" zeigt nur den Link zum Kopieren bzw. Teilen per WhatsApp.
@@ -20,6 +21,8 @@ export function InviteForm({
   linkLabel?: string;
   className?: string;
 }) {
+  // Welcher Knopf gedrueckt wurde: nur der zeigt "Wird gesendet …" bzw. "Wird erstellt …".
+  const [delivery, setDelivery] = useState<"mail" | "link">("mail");
   const [state, formAction, pending] = useActionState(action, null);
 
   return (
@@ -27,25 +30,28 @@ export function InviteForm({
       <form action={formAction} className="space-y-3">
         {children}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
+          <ActionButton
             name="delivery"
             value="mail"
-            disabled={pending}
-            className="btn-primary px-4 py-2 text-sm disabled:opacity-60"
+            pending={pending}
+            active={delivery === "mail"}
+            pendingLabel="Wird gesendet …"
+            onClick={() => setDelivery("mail")}
+            className="btn-primary px-4 py-2 text-sm"
           >
             {mailLabel}
-          </button>
-          <button
-            type="submit"
+          </ActionButton>
+          <ActionButton
             name="delivery"
             value="link"
-            disabled={pending}
-            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 disabled:opacity-60"
+            pending={pending}
+            active={delivery === "link"}
+            pendingLabel="Wird erstellt …"
+            onClick={() => setDelivery("link")}
+            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50"
           >
             {linkLabel}
-          </button>
-          {pending && <span className="self-center text-sm text-brand-600">Einen Moment …</span>}
+          </ActionButton>
         </div>
       </form>
 

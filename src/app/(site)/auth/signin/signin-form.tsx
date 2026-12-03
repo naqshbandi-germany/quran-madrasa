@@ -10,6 +10,7 @@ import { FormAlert } from "@/components/form/form-alert";
 import { GoogleButton, OrDivider } from "@/components/form/google-button";
 import { PasswordField } from "@/components/form/password-field";
 import { safeCallbackUrl } from "@/lib/safe-redirect";
+import { ActionButton } from "@/components/submit-button";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -110,13 +111,13 @@ export function SignInForm({ googleEnabled }: { googleEnabled: boolean }) {
               Passwort vergessen?
             </Link>
           </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60"
+          <ActionButton
+            pending={loading}
+            pendingLabel="Wird angemeldet …"
+            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
           >
-            {loading ? "Einen Moment …" : "Anmelden"}
-          </button>
+            Anmelden
+          </ActionButton>
         </form>
       </div>
 

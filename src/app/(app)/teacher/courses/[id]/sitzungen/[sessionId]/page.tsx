@@ -13,18 +13,16 @@ import {
   TAJWEED_LABELS,
   formatSurahPosition,
 } from "@/lib/surahs";
+import { SubmitButton } from "@/components/submit-button";
 
 const INPUT = "border border-brand-300 px-3 py-2";
 
 export default async function EvaluateSessionPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string; sessionId: string }>;
-  searchParams: Promise<{ gespeichert?: string }>;
 }) {
   const { id, sessionId } = await params;
-  const { gespeichert } = await searchParams;
 
   const classSession = await prisma.classSession.findUnique({
     where: { id: sessionId },
@@ -87,11 +85,6 @@ export default async function EvaluateSessionPage({
         </p>
       </div>
 
-      {gespeichert && (
-        <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-2 text-sm text-green-900">
-          Gespeichert.
-        </p>
-      )}
       {isFuture && (
         <p className="border border-gold-400/40 bg-brand-50 px-4 py-2 text-sm text-brand-800">
           Diese Stunde liegt noch in der Zukunft. Inhalt und Hausaufgabe kannst du schon eintragen,
@@ -248,7 +241,7 @@ export default async function EvaluateSessionPage({
           })}
         </section>
 
-        <button className="btn-primary px-5 py-2">Auswertung speichern</button>
+        <SubmitButton className="btn-primary px-5 py-2">Auswertung speichern</SubmitButton>
       </form>
 
       <section className="space-y-3">

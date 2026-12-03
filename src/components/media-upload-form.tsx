@@ -6,6 +6,7 @@ import { useActionState, useRef } from "react";
 import type { ActionResult } from "@/lib/account-actions";
 import { MAX_BLOB_FILE_BYTES, MAX_FILE_BYTES, formatBytes, mimeTypeFor, safeFileName } from "@/lib/media";
 import { registerBlobFile, uploadMediaFile } from "@/lib/media-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const INITIAL: ActionResult = { ok: false };
 const INPUT = "mt-1 w-full border border-brand-300 bg-white px-3 py-2";
@@ -88,24 +89,16 @@ export function UploadForm({
         <input name="title" maxLength={120} placeholder="z. B. Arbeitsblatt Sure Al-Fatiha" className={INPUT} />
       </label>
 
-      {state.message && (
-        <p
-          role={state.ok ? "status" : "alert"}
-          className={`col-span-full px-3 py-2 text-sm ${
-            state.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900"
-          }`}
-        >
-          {state.message}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="btn-primary col-span-full px-4 py-2 disabled:opacity-60 sm:col-span-1 sm:w-fit"
+      <SubmitButton
+        state={state}
+        pending={pending}
+        pendingLabel="Wird hochgeladen …"
+        savedLabel="Hochgeladen"
+        className="btn-primary px-4 py-2"
+        wrapperClassName="col-span-full"
       >
-        {pending ? "Wird hochgeladen …" : "Hochladen"}
-      </button>
+        Hochladen
+      </SubmitButton>
     </form>
   );
 }

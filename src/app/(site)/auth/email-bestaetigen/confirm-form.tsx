@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { confirmNewEmail, type ActionResult } from "@/lib/account-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // change ist null, wenn der Link ungueltig ist. Nach dem Bestaetigen wird die Seite neu geladen und
 // der Link ist verbraucht, der Erfolg steht dann im Zustand.
@@ -38,14 +39,14 @@ export function ConfirmEmailForm({
         Das Konto <strong className="text-brand-900">{change.oldEmail}</strong> bekommt die neue Adresse{" "}
         <strong className="text-brand-900">{change.newEmail}</strong>. Damit meldest du dich künftig an.
       </p>
-      {state.message && (
-        <p role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-900">
-          {state.message}
-        </p>
-      )}
-      <button type="submit" disabled={pending} className="btn-primary btn-display px-5 py-2.5 disabled:opacity-60">
-        {pending ? "Einen Moment …" : "Neue Adresse bestätigen"}
-      </button>
+      <SubmitButton
+        state={state}
+        pending={pending}
+        pendingLabel="Einen Moment …"
+        className="btn-primary btn-display px-5 py-2.5"
+      >
+        Neue Adresse bestätigen
+      </SubmitButton>
     </form>
   );
 }

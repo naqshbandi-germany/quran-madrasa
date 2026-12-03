@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { fieldClass } from "@/components/date-time-fields";
 import { TrialSlotFields } from "@/components/trial-slot-fields";
 import { createEmptyTrial, type CreateTrialState } from "@/lib/trial-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const INITIAL: CreateTrialState = {};
 
@@ -63,10 +64,16 @@ export function TrialCreateForm({
           error={errors.startsAt}
         />
       </div>
-      <div className="col-span-full flex flex-wrap gap-3">
-        <button name="next" value="einladen" disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
-          {pending ? "Einen Moment …" : "Anlegen und Schüler einladen"}
-        </button>
+      <div className="col-span-full flex flex-wrap items-start gap-3">
+        <SubmitButton
+          name="next"
+          value="einladen"
+          pending={pending}
+          pendingLabel="Wird angelegt …"
+          className="btn-primary px-4 py-2"
+        >
+          Anlegen und Schüler einladen
+        </SubmitButton>
         <button
           name="next"
           value="fertig"

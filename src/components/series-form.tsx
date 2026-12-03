@@ -8,6 +8,7 @@ import "react-day-picker/style.css";
 import { TimeField } from "@/components/date-time-fields";
 import { WEEKDAY_LABELS, WEEKDAY_ORDER, WEEKDAY_SHORT } from "@/lib/course-labels";
 import { saveSeries, type SeriesField, type SeriesFormState } from "@/lib/series-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Formular fuer eine Terminserie (Reiter Sitzungen und Termine > "Termin anlegen").
 // - Eingaben bleiben bei Fehlern erhalten (kontrollierte Felder), Fehler stehen am Feld und
@@ -510,9 +511,9 @@ export function SeriesForm({
       </label>
 
       <div className="col-span-full flex flex-wrap items-center gap-3">
-        <button disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
-          {pending ? "Wird gespeichert …" : submitLabel}
-        </button>
+        <SubmitButton pending={pending} className="btn-primary px-4 py-2">
+          {submitLabel}
+        </SubmitButton>
       </div>
     </form>
   );
