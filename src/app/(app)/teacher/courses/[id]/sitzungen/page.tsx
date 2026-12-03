@@ -19,6 +19,7 @@ import { cancelClassSession, deleteClassSession, updateClassSession } from "@/li
 import { teacherTimeZone, timeZoneLabel } from "@/lib/time-zones";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { JumpToButton } from "@/components/jump-to-button";
+import { SubmitButton } from "@/components/submit-button";
 
 const INPUT = "border border-brand-300 px-3 py-2";
 const SAVE_BUTTON = "btn-primary px-4 py-2";
@@ -164,7 +165,9 @@ function SessionRow({
           Ändert nur diese eine Stunde{s.seriesId ? " (Ausnahme von der Serie)" : ""}. Wird sie verschoben, passen wir das
           Zoom-Meeting an, informieren die Teilnehmer und verschicken die Erinnerungen neu.
         </p>
-        <button className={`col-span-full ${SAVE_BUTTON}`}>Speichern</button>
+        <SubmitButton className={SAVE_BUTTON} wrapperClassName="col-span-full" showSaved={false}>
+          Speichern
+        </SubmitButton>
       </form>
     </EditableRow>
   );

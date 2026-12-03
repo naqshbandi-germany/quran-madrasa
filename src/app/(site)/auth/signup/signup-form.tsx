@@ -12,6 +12,7 @@ import { GoogleButton, OrDivider } from "@/components/form/google-button";
 import { PasswordField } from "@/components/form/password-field";
 import { passwordMeetsRules } from "@/lib/password-rules";
 import { safeCallbackUrl } from "@/lib/safe-redirect";
+import { ActionButton } from "@/components/submit-button";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -216,13 +217,13 @@ export function SignUpForm({ googleEnabled, initialEmail = "" }: { googleEnabled
             </CheckboxField>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60"
+          <ActionButton
+            pending={loading}
+            pendingLabel="Konto wird erstellt …"
+            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
           >
-            {loading ? "Einen Moment …" : "Konto erstellen"}
-          </button>
+            Konto erstellen
+          </ActionButton>
         </form>
       </div>
 

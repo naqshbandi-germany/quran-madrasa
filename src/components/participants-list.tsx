@@ -9,6 +9,7 @@ import {
   removeParticipantFromCourse,
   type RemoveParticipantResult,
 } from "@/lib/waitlist-actions";
+import { ActionButton, FormFeedback } from "@/components/submit-button";
 
 export type ParticipantRow = {
   enrollmentId: string;
@@ -161,22 +162,17 @@ function WaitlistOfferDialog({
         Der Platz wird nicht reserviert.
       </p>
 
-      {result && (
-        <p role="status" className={`mt-3 text-sm font-medium ${result.ok ? "text-brand-700" : "text-red-700"}`}>
-          {result.message}
-        </p>
-      )}
-
       <div className="mt-5 flex gap-3">
         {!result?.ok && (
-          <button
+          <ActionButton
             type="button"
             onClick={contact}
-            disabled={pending}
-            className="btn-primary btn-display flex-1 px-4 py-2.5 disabled:opacity-60"
+            pending={pending}
+            pendingLabel="Wird gesendet …"
+            className="btn-primary btn-display flex-1 px-4 py-2.5"
           >
-            {pending ? "Wird gesendet …" : `${offer.next.name} anschreiben`}
-          </button>
+            {`${offer.next.name} anschreiben`}
+          </ActionButton>
         )}
         <button
           type="button"
@@ -186,6 +182,7 @@ function WaitlistOfferDialog({
           {result?.ok ? "Schließen" : "Später"}
         </button>
       </div>
+      <FormFeedback state={result} pending={pending} className="mt-3" />
     </dialog>
   );
 }

@@ -16,11 +16,12 @@ import {
   type ActionResult,
 } from "@/lib/account-actions";
 import { childBirthYearRange } from "@/lib/participant-rules";
+import { SubmitButton } from "@/components/submit-button";
 
 const INITIAL: ActionResult = { ok: false };
 
 const PRIMARY_BUTTON =
-  "btn-primary btn-display h-11 px-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60";
+  "btn-primary btn-display h-11 px-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700";
 
 // Rückmeldung nach dem Speichern: Erfolg grün, Fehler rot (Screenreader lesen sie vor).
 function Feedback({ result }: { result: ActionResult }) {
@@ -71,10 +72,9 @@ export function ProfileForm({ name, muslimName, email }: { name: string; muslimN
           Ändern kannst du sie weiter unten unter „E-Mail-Adresse ändern“.
         </p>
       </div>
-      <Feedback result={state} />
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? "Wird gespeichert …" : "Speichern"}
-      </button>
+      <SubmitButton state={state} pending={pending} className={PRIMARY_BUTTON}>
+        Speichern
+      </SubmitButton>
     </form>
   );
 }
@@ -112,10 +112,9 @@ export function EmailForm() {
         autoComplete="current-password"
         error={state.errors?.emailPassword}
       />
-      <Feedback result={state} />
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? "Wird gesendet …" : "Bestätigungslink senden"}
-      </button>
+      <SubmitButton state={state} pending={pending} pendingLabel="Wird gesendet …" className={PRIMARY_BUTTON}>
+        Bestätigungslink senden
+      </SubmitButton>
     </form>
   );
 }
@@ -153,10 +152,9 @@ export function PasswordForm() {
         showRules
         error={state.errors?.newPassword}
       />
-      <Feedback result={state} />
-      <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-        {pending ? "Wird geändert …" : "Passwort ändern"}
-      </button>
+      <SubmitButton state={state} pending={pending} pendingLabel="Wird geändert …" className={PRIMARY_BUTTON}>
+        Passwort ändern
+      </SubmitButton>
     </form>
   );
 }
@@ -320,10 +318,9 @@ export function ParticipantEditor({ participant }: { participant: EditablePartic
               </CheckboxField>
             )}
           </div>
-          <Feedback result={state} />
-          <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-            {pending ? "Wird gespeichert …" : "Speichern"}
-          </button>
+          <SubmitButton state={state} pending={pending} className={PRIMARY_BUTTON}>
+            Speichern
+          </SubmitButton>
         </form>
       )}
     </div>

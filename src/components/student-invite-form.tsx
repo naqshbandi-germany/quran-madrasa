@@ -24,6 +24,7 @@ import {
 import type { KnownInvitee } from "@/lib/invitees";
 import { SAMPLE_WHEN, sampleBlockHtml } from "@/lib/sample-block";
 import { TrialSlotFields } from "@/components/trial-slot-fields";
+import { ActionButton } from "@/components/submit-button";
 
 // guestId: aus einer Probestunde uebernommen, die Einladung wird mit dem Gast verknuepft.
 type Entry = { name: string; email: string; guestId?: string };
@@ -115,6 +116,8 @@ export function StudentInviteForm({
   // Probestunde, aus der die vorbelegten Gaeste stammen
   initialGuestSourceId?: string;
 }) {
+  // Welcher Knopf gedrueckt wurde: nur der zeigt "Wird gesendet …" bzw. "Wird erstellt …".
+  const [delivery, setDelivery] = useState<"mail" | "link">("mail");
   const [state, formAction, pending] = useActionState<
     StudentInviteState,
     FormData
@@ -710,35 +713,34 @@ export function StudentInviteForm({
         </p>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
+          <ActionButton
             name="delivery"
             value="mail"
-            disabled={pending}
-            className="btn-primary px-4 py-2 text-sm disabled:opacity-60"
+            pending={pending}
+            active={delivery === "mail"}
+            pendingLabel="Wird gesendet …"
+            onClick={() => setDelivery("mail")}
+            className="btn-primary px-4 py-2 text-sm"
           >
             {allEntries.length > 1
               ? `${allEntries.length} Schüler per E-Mail einladen`
               : "Per E-Mail einladen"}
-          </button>
-          <button
-            type="submit"
+          </ActionButton>
+          <ActionButton
             name="delivery"
             value="link"
-            disabled={pending}
-            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 disabled:opacity-60"
+            pending={pending}
+            active={delivery === "link"}
+            pendingLabel="Wird erstellt …"
+            onClick={() => setDelivery("link")}
+            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50"
           >
             {trial
               ? "Nachricht für WhatsApp erstellen"
               : allEntries.length > 1
                 ? `${allEntries.length} Links erstellen`
                 : "Link erstellen"}
-          </button>
-          {pending && (
-            <span className="self-center text-sm text-brand-600">
-              Einen Moment …
-            </span>
-          )}
+          </ActionButton>
         </div>
       </form>
 

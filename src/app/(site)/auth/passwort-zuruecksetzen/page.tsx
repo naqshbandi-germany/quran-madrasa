@@ -7,6 +7,7 @@ import { FormEvent, Suspense, useState } from "react";
 import { FormAlert } from "@/components/form/form-alert";
 import { PasswordField } from "@/components/form/password-field";
 import { passwordMeetsRules } from "@/lib/password-rules";
+import { ActionButton } from "@/components/submit-button";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -107,13 +108,13 @@ function ResetPasswordForm() {
             showRules
             error={passwordError}
           />
-          <button
-            type="submit"
-            disabled={loading}
-            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60"
+          <ActionButton
+            pending={loading}
+            pendingLabel="Wird gespeichert …"
+            className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
           >
-            {loading ? "Einen Moment …" : "Passwort speichern"}
-          </button>
+            Passwort speichern
+          </ActionButton>
         </form>
       )}
     </div>

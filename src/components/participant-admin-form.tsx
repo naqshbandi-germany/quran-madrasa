@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import type { ActionResult } from "@/lib/account-actions";
 import { adminUpdateParticipant } from "@/lib/course-manage-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const INPUT = "mt-1 w-full border border-brand-300 bg-white px-3 py-2";
 const INITIAL: ActionResult = { ok: false };
@@ -64,17 +65,9 @@ export function ParticipantAdminForm({
         </label>
       )}
 
-      {state.message && (
-        <p
-          role={state.ok ? "status" : "alert"}
-          className={`px-3 py-2 text-sm sm:col-span-2 ${state.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900"}`}
-        >
-          {state.message}
-        </p>
-      )}
-      <button disabled={pending} className="btn-primary px-5 py-2.5 disabled:opacity-60 sm:col-span-2 sm:w-fit">
-        {pending ? "Wird gespeichert …" : "Speichern"}
-      </button>
+      <SubmitButton state={state} pending={pending} wrapperClassName="sm:col-span-2">
+        Speichern
+      </SubmitButton>
     </form>
   );
 }

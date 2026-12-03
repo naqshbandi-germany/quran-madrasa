@@ -6,6 +6,7 @@ import { DateTimeField } from "@/components/date-time-fields";
 import { CalendarIcon } from "@/components/icons";
 import { ROW_ACTION } from "@/components/row-action";
 import { moveTrial, type MoveTrialState } from "@/lib/trial-actions";
+import { ActionButton, FormFeedback } from "@/components/submit-button";
 
 // Probestunde verschieben: Fenster mit neuem Datum, Uhrzeit und Dauer. Die Gaeste bekommen eine
 // Mail mit altem und neuem Termin, der Link zum Unterrichtsraum bleibt gleich.
@@ -71,16 +72,11 @@ export function TrialMoveButton({
               ? "Niemand bekommt eine E-Mail (keine Gäste mit E-Mail-Adresse). Per WhatsApp Eingeladene informierst du selbst."
               : `${guestCount} ${guestCount === 1 ? "Gast bekommt" : "Gäste bekommen"} eine E-Mail mit dem neuen Termin. Der Link bleibt gleich.`}
           </p>
-          {state && (
-            <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-green-800" : "font-medium text-red-700"}>
-              {state.message}
-            </p>
-          )}
           <div className="flex flex-wrap gap-3">
             {!state?.ok && (
-              <button type="submit" disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
-                {pending ? "Einen Moment …" : "Verschieben"}
-              </button>
+              <ActionButton pending={pending} pendingLabel="Wird verschoben …" className="btn-primary px-4 py-2">
+                Verschieben
+              </ActionButton>
             )}
             <button
               type="button"
@@ -90,6 +86,7 @@ export function TrialMoveButton({
               {state?.ok ? "Schließen" : "Abbrechen"}
             </button>
           </div>
+          <FormFeedback state={state} pending={pending} savedLabel="Verschoben" />
         </form>
       </dialog>
     </>

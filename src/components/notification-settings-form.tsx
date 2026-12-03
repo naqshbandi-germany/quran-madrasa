@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { saveNotificationPreferences, type PreferencesResult } from "@/lib/notification-actions";
 import { NOTIFICATION_TYPE_INFO, type NotificationTypeKey } from "@/lib/notification-types";
+import { SubmitButton } from "@/components/submit-button";
 
 // Ein Schalter pro Ereignistyp: zusätzlich per E-Mail informieren oder nur im Feed anzeigen.
 export function NotificationSettingsForm({
@@ -67,19 +68,9 @@ export function NotificationSettingsForm({
           })}
         </ul>
       </fieldset>
-      <div className="flex items-center gap-4">
-        <button
-          disabled={pending}
-          className="bg-brand-700 px-4 py-2 font-medium text-white hover:bg-brand-800 disabled:opacity-60"
-        >
-          {pending ? "Wird gespeichert …" : "Speichern"}
-        </button>
-        {state && (
-          <p role="status" className={`text-sm ${state.ok ? "text-brand-700" : "text-red-700"}`}>
-            {state.message}
-          </p>
-        )}
-      </div>
+      <SubmitButton state={state} pending={pending} className="btn-primary px-4 py-2">
+        Speichern
+      </SubmitButton>
     </form>
   );
 }

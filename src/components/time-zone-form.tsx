@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { updateOwnTimeZone, type TimeZoneResult } from "@/lib/teacher-profile-actions";
 import { TIME_ZONE_OPTIONS } from "@/lib/time-zones";
+import { SubmitButton } from "@/components/submit-button";
 
 export function TimeZoneForm({ timeZone }: { timeZone: string }) {
   const [state, action, pending] = useActionState<TimeZoneResult, FormData>(updateOwnTimeZone, null);
@@ -19,16 +20,9 @@ export function TimeZoneForm({ timeZone }: { timeZone: string }) {
           ))}
         </select>
       </label>
-      <div className="flex items-center gap-4">
-        <button disabled={pending} className="btn-primary px-4 py-2 text-sm disabled:opacity-60">
-          {pending ? "Wird gespeichert …" : "Speichern"}
-        </button>
-        {state && (
-          <p role="status" className={`text-sm ${state.ok ? "text-brand-700" : "text-red-700"}`}>
-            {state.message}
-          </p>
-        )}
-      </div>
+      <SubmitButton state={state} pending={pending} className="btn-primary px-4 py-2 text-sm">
+        Speichern
+      </SubmitButton>
     </form>
   );
 }

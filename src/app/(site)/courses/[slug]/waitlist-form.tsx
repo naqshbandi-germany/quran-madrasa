@@ -7,6 +7,7 @@ import { CheckboxField } from "@/components/form/checkbox-field";
 import { FloatingField } from "@/components/form/floating-field";
 import type { ActionResult } from "@/lib/account-actions";
 import { joinWaitlist } from "@/lib/waitlist-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const INITIAL: ActionResult = { ok: false };
 
@@ -84,14 +85,14 @@ export function WaitlistForm({ courseId }: { courseId: string }) {
         </Link>
         ).
       </CheckboxField>
-      {state.message && (
-        <p role="alert" className="text-sm font-medium text-red-700">
-          {state.message}
-        </p>
-      )}
-      <button type="submit" disabled={pending} className="btn-primary btn-display w-full px-4 py-2.5 disabled:opacity-60">
-        {pending ? "Wird eingetragen …" : "Auf die Warteliste setzen"}
-      </button>
+      <SubmitButton
+        state={state}
+        pending={pending}
+        pendingLabel="Wird eingetragen …"
+        className="btn-primary btn-display w-full px-4 py-2.5"
+      >
+        Auf die Warteliste setzen
+      </SubmitButton>
     </form>
   );
 }

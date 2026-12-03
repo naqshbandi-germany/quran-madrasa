@@ -12,6 +12,7 @@ import { ViewAsPicker } from "@/components/view-as-picker";
 import { isGoogleAuthConfigured } from "@/lib/auth-providers";
 import { DEFAULT_IMPRESSUM, defaultPrivacyPolicy } from "@/lib/legal-defaults";
 import { formatGermanDateTime } from "@/lib/schedule-time";
+import { SubmitButton } from "@/components/submit-button";
 
 function minutesSince(date: Date | null) {
   return date ? Math.round((Date.now() - date.getTime()) / 60_000) : null;
@@ -95,9 +96,7 @@ export default async function AdminPage() {
               className="mt-1 w-full border border-brand-300 px-3 py-2 text-sm"
             />
           </label>
-          <button className="btn-primary px-4 py-2">
-            Text speichern
-          </button>
+          <SubmitButton className="btn-primary px-4 py-2">Text speichern</SubmitButton>
         </form>
       </section>
 
@@ -129,9 +128,7 @@ export default async function AdminPage() {
               className="mt-1 w-full border border-brand-300 px-3 py-2 font-mono text-sm"
             />
           </label>
-          <button className="btn-primary px-4 py-2">
-            Rechtstexte speichern
-          </button>
+          <SubmitButton className="btn-primary px-4 py-2">Rechtstexte speichern</SubmitButton>
         </form>
       </section>
 

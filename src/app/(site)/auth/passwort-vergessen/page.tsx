@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 
 import { FloatingField } from "@/components/form/floating-field";
 import { FormAlert } from "@/components/form/form-alert";
+import { ActionButton } from "@/components/submit-button";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -87,13 +88,13 @@ export default function ForgotPasswordPage() {
               onChange={(event) => setEmail(event.target.value)}
               error={emailError}
             />
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700 disabled:opacity-60"
+            <ActionButton
+              pending={loading}
+              pendingLabel="Wird gesendet …"
+              className="btn-primary btn-display h-12 w-full px-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700"
             >
-              {loading ? "Einen Moment …" : "Link anfordern"}
-            </button>
+              Link anfordern
+            </ActionButton>
           </form>
           <p className="mt-6 text-sm">
             <Link href="/auth/signin" className="font-medium text-azure-800 underline underline-offset-2">

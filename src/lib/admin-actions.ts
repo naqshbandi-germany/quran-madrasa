@@ -8,6 +8,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { generateAccessCode } from "@/lib/course-access";
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "@/lib/time-zones";
+import type { ActionResult } from "@/lib/account-actions";
 import { prisma } from "@/lib/prisma";
 
 async function requireAdmin() {
@@ -153,11 +154,12 @@ const updateCourseSettingsSchema = z.object({
 });
 
 // Preis, Stripe-Preise, Teilnehmerbegrenzung und Sichtbarkeit eines Kurses. Ein versteckter Kurs
-// bekommt beim ersten Speichern automatisch einen geheimen Zugangscode.
-export async function updateCourseSettings(formData: FormData) {
+// bekommt beim ersten Speichern automatisch einen geheimen Zugangscode. Fehler kommen als
+// Meldung zurueck (ActionForm/SubmitButton), gespeichert wird dann nichts.
+export async function updateCourseSettings(formData: FormData): Promise<ActionResult> {
   await requireAdmin();
 
-  const parsed = updateCourseSettingsSchema.parse({
+  const parsedResult = updateCourseSettingsSchema.safeParse({
     courseId: formData.get("courseId"),
     price: formData.get("price") ?? undefined,
     stripePriceId: formData.get("stripePriceId") ?? undefined,
@@ -167,20 +169,36 @@ export async function updateCourseSettings(formData: FormData) {
     isHidden: formData.get("isHidden") === "on",
     teacherId: formData.get("teacherId") || undefined,
   });
+  if (!parsedResult.success) {
+    const issue = parsedResult.error.issues[0];
+    return { ok: false, message: `Nicht gespeichert: ${settingsFieldLabel(issue?.path[0])}${issue?.message ?? "ungültige Eingabe."}` };
+  }
+  const parsed = parsedResult.data;
+
   // Lehrkraft wechseln (nur Lehrkraefte und Admins kommen in Frage).
   if (parsed.teacherId) {
     const teacher = await prisma.user.findFirst({
       where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
       select: { id: true },
     });
-    if (!teacher) throw new Error("Diese Lehrkraft gibt es nicht.");
+    if (!teacher) return { ok: false, message: "Nicht gespeichert: Diese Lehrkraft gibt es nicht." };
   }
 
+  // Betrag und Preis-ID der Anmeldegebuehr gehoeren zusammen: Stripe berechnet die Preis-ID,
+  // die Kursseite zeigt den Betrag. Fehlt eins davon, lieber nachfragen als still verwerfen.
   if (parsed.signupFee && !parsed.signupFeePriceId) {
-    throw new Error("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
+    return { ok: false, message: "Nicht gespeichert: Für die Anmeldegebühr fehlt die Stripe-Preis-ID (einmalig, price_…)." };
+  }
+  if (!parsed.signupFee && parsed.signupFeePriceId) {
+    return {
+      ok: false,
+      message:
+        "Nicht gespeichert: Zur Stripe-Preis-ID der Gebühr fehlt der Betrag. Bitte unter „Einmalige Anmeldegebühr in €“ denselben Betrag wie in Stripe eintragen (z. B. 5,00).",
+    };
   }
 
-  const course = await prisma.course.findUniqueOrThrow({ where: { id: parsed.courseId } });
+  const course = await prisma.course.findUnique({ where: { id: parsed.courseId } });
+  if (!course) return { ok: false, message: "Diesen Kurs gibt es nicht mehr." };
   await prisma.course.update({
     where: { id: course.id },
     data: {
@@ -198,6 +216,19 @@ export async function updateCourseSettings(formData: FormData) {
 
   revalidateCoursePages(course.slug);
   revalidatePath(`/teacher/courses/${course.id}`, "layout");
+  return { ok: true };
+}
+
+const SETTINGS_FIELD_LABELS: Record<string, string> = {
+  price: "Preis pro Monat: ",
+  stripePriceId: "Stripe-Preis-ID: ",
+  signupFee: "Anmeldegebühr: ",
+  signupFeePriceId: "Stripe-Preis-ID der Gebühr: ",
+  maxParticipants: "Höchstzahl Teilnehmer: ",
+};
+
+function settingsFieldLabel(key: PropertyKey | undefined) {
+  return typeof key === "string" ? (SETTINGS_FIELD_LABELS[key] ?? "") : "";
 }
 
 // Neuer geheimer Link fuer einen versteckten Kurs; der alte Link funktioniert danach nicht mehr.

@@ -7,6 +7,7 @@ import { BanIcon } from "@/components/icons";
 import { ROW_ACTION_DANGER } from "@/components/row-action";
 import type { EditableEmail } from "@/lib/email-templates";
 import { cancelTrial, type CancelTrialState } from "@/lib/trial-actions";
+import { ActionButton, FormFeedback } from "@/components/submit-button";
 
 // Probestunde absagen: Fenster mit der Absage-Mail (Vorschau, Text anpassbar) und Bestaetigung.
 export function TrialCancelButton({
@@ -44,19 +45,14 @@ export function TrialCancelButton({
               : `${guestCount} ${guestCount === 1 ? "Gast bekommt" : "Gäste bekommen"} diese Absage per E-Mail. Per WhatsApp Eingeladene ohne E-Mail-Adresse informierst du selbst.`}
           </p>
           {guestCount > 0 && <EmailPreview templateKey="trial_cancelled" editable={editable} values={values} defaultOpen />}
-          {state && !state.ok && (
-            <p role="alert" className="text-sm font-medium text-red-700">
-              {state.message}
-            </p>
-          )}
           <div className="flex flex-wrap gap-3">
-            <button
-              type="submit"
-              disabled={pending}
-              className="bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-60"
+            <ActionButton
+              pending={pending}
+              pendingLabel="Wird abgesagt …"
+              className="bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"
             >
-              {pending ? "Einen Moment …" : "Probestunde absagen"}
-            </button>
+              Probestunde absagen
+            </ActionButton>
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
@@ -65,6 +61,7 @@ export function TrialCancelButton({
               Abbrechen
             </button>
           </div>
+          <FormFeedback state={state} pending={pending} />
         </form>
       </dialog>
     </>
