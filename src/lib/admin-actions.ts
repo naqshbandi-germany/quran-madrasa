@@ -171,7 +171,16 @@ export async function updateCourseSettings(formData: FormData): Promise<ActionRe
   });
   if (!parsedResult.success) {
     const issue = parsedResult.error.issues[0];
-    return { ok: false, message: `Nicht gespeichert: ${settingsFieldLabel(issue?.path[0])}${issue?.message ?? "ungültige Eingabe."}` };
+    // Alle betroffenen Felder markieren (Schluessel = name des Eingabefelds).
+    const errors: Record<string, string> = {};
+    for (const i of parsedResult.error.issues) {
+      if (typeof i.path[0] === "string") errors[i.path[0]] ??= i.message;
+    }
+    return {
+      ok: false,
+      message: `Nicht gespeichert: ${settingsFieldLabel(issue?.path[0])}${issue?.message ?? "ungültige Eingabe."}`,
+      errors,
+    };
   }
   const parsed = parsedResult.data;
 
@@ -181,19 +190,30 @@ export async function updateCourseSettings(formData: FormData): Promise<ActionRe
       where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
       select: { id: true },
     });
-    if (!teacher) return { ok: false, message: "Nicht gespeichert: Diese Lehrkraft gibt es nicht." };
+    if (!teacher) {
+      return {
+        ok: false,
+        message: "Nicht gespeichert: Diese Lehrkraft gibt es nicht.",
+        errors: { teacherId: "Diese Lehrkraft gibt es nicht." },
+      };
+    }
   }
 
   // Betrag und Preis-ID der Anmeldegebuehr gehoeren zusammen: Stripe berechnet die Preis-ID,
   // die Kursseite zeigt den Betrag. Fehlt eins davon, lieber nachfragen als still verwerfen.
   if (parsed.signupFee && !parsed.signupFeePriceId) {
-    return { ok: false, message: "Nicht gespeichert: Für die Anmeldegebühr fehlt die Stripe-Preis-ID (einmalig, price_…)." };
+    return {
+      ok: false,
+      message: "Nicht gespeichert: Für die Anmeldegebühr fehlt die Stripe-Preis-ID (einmalig, price_…).",
+      errors: { signupFeePriceId: "Stripe-Preis-ID fehlt." },
+    };
   }
   if (!parsed.signupFee && parsed.signupFeePriceId) {
     return {
       ok: false,
       message:
         "Nicht gespeichert: Zur Stripe-Preis-ID der Gebühr fehlt der Betrag. Bitte unter „Einmalige Anmeldegebühr in €“ denselben Betrag wie in Stripe eintragen (z. B. 5,00).",
+      errors: { signupFee: "Betrag fehlt." },
     };
   }
 
