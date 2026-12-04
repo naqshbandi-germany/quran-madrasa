@@ -2,11 +2,11 @@
 
 import { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/auth";
 import { generateAccessCode } from "@/lib/course-access";
+import { isPlaceholderEmail } from "@/lib/teacher-admin";
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "@/lib/time-zones";
 import type { ActionResult } from "@/lib/account-actions";
 import { prisma } from "@/lib/prisma";
@@ -21,58 +21,79 @@ async function requireAdmin() {
 
 // Lehrer, Admins und Schueler einladen: siehe lib/invite-actions.ts.
 
-const updateTeacherProfileSchema = z.object({
-  teacherId: z.string().cuid(),
-  email: z.string().trim().toLowerCase().email(),
-  bio: z
-    .string()
-    .optional()
-    .transform((v) => (v && v.trim() !== "" ? v.trim() : null)),
-  zoomEmail: z
-    .string()
-    .optional()
-    .transform((v) => (v && v.trim() !== "" ? v.trim().toLowerCase() : null))
-    .refine((v) => !v || z.string().email().safeParse(v).success, "Muss eine gültige E-Mail sein."),
-});
+function text(formData: FormData, key: string) {
+  return String(formData.get(key) ?? "").trim();
+}
 
-export async function updateTeacherProfile(formData: FormData) {
+// Angaben einer Lehrkraft (Detailseite /admin/lehrer/<id>). Gibt fehlerhafte Felder in errors
+// zurueck, damit das Formular sie markiert.
+export async function updateTeacherProfile(formData: FormData): Promise<ActionResult> {
   await requireAdmin();
 
-  const parsed = updateTeacherProfileSchema.parse({
-    teacherId: formData.get("teacherId"),
-    email: formData.get("email"),
-    bio: formData.get("bio"),
-    zoomEmail: formData.get("zoomEmail"),
-  });
-  const timeZoneValue = String(formData.get("timeZone") ?? "");
+  const teacherId = text(formData, "teacherId");
+  const name = text(formData, "name").replace(/\s+/g, " ");
+  const muslimName = text(formData, "muslimName").replace(/\s+/g, " ") || null;
+  let email = text(formData, "email").toLowerCase();
+  const zoomEmail = text(formData, "zoomEmail").toLowerCase() || null;
+  const bio = text(formData, "bio") || null;
+  const timeZoneValue = text(formData, "timeZone");
   // Deutsche Zeit wird als "leer" gespeichert (Standard).
   const timeZone = isKnownTimeZone(timeZoneValue) && timeZoneValue !== DEFAULT_TIME_ZONE ? timeZoneValue : null;
 
-  const taken = await prisma.user.findFirst({
-    where: { email: parsed.email, id: { not: parsed.teacherId } },
-    select: { id: true },
-  });
-  if (taken) redirect("/admin/lehrer?einladung=vergeben");
+  const errors: Record<string, string> = {};
+  if (name.length < 2) errors.name = "Bitte den Namen angeben.";
+  else if (name.length > 80) errors.name = "Der Name ist zu lang.";
+  if (muslimName && muslimName.length > 80) errors.muslimName = "Der Name ist zu lang.";
+  if (!z.string().email().safeParse(email).success) errors.email = "Bitte eine gültige E-Mail-Adresse angeben.";
+  if (zoomEmail && !z.string().email().safeParse(zoomEmail).success) {
+    errors.zoomEmail = "Bitte eine gültige E-Mail-Adresse angeben (kein Link).";
+  }
+  if (bio && bio.length > 5000) errors.bio = "Die Vita ist zu lang (höchstens 5000 Zeichen).";
+
+  const before = await prisma.user.findFirst({ where: { id: teacherId, role: Role.TEACHER }, select: { email: true } });
+  if (!before) return { ok: false, message: "Lehrkraft nicht gefunden." };
+  // Ohne echte Adresse (Platzhalter) darf das Feld leer bleiben, der Platzhalter bleibt dann.
+  if (!email && isPlaceholderEmail(before.email)) {
+    email = before.email;
+    delete errors.email;
+  }
+
+  if (!errors.email) {
+    const taken = await prisma.user.findFirst({ where: { email, id: { not: teacherId } }, select: { id: true } });
+    if (taken) errors.email = "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.";
+  }
+  const messages = Object.values(errors);
+  if (messages.length > 0) {
+    return { ok: false, errors, message: messages.length === 1 ? messages[0] : "Bitte die markierten Felder prüfen." };
+  }
 
   // Neue Adresse: Links, die an die alte Adresse gingen, entwerten.
-  const before = await prisma.user.findUnique({ where: { id: parsed.teacherId }, select: { email: true } });
-  if (before && before.email !== parsed.email) {
-    await prisma.passwordResetToken.deleteMany({ where: { userId: parsed.teacherId } });
+  if (before.email !== email) {
+    await prisma.passwordResetToken.deleteMany({ where: { userId: teacherId } });
   }
 
   await prisma.user.update({
-    where: { id: parsed.teacherId, role: Role.TEACHER },
+    where: { id: teacherId, role: Role.TEACHER },
     // Das Foto wird getrennt hochgeladen (lib/teacher-photo-actions.ts).
-    data: { email: parsed.email, bio: parsed.bio, zoomEmail: parsed.zoomEmail, timeZone },
+    data: { name, muslimName, email, bio, zoomEmail, timeZone },
   });
 
   revalidatePath("/admin", "layout");
+  revalidatePath("/teacher", "layout");
   revalidatePath("/lehrer");
   // Stundenplan-Zeiten haengen an der Zeitzone der Lehrkraft.
   revalidatePath("/");
   revalidatePath("/quran");
   revalidatePath("/stundenplan");
   revalidatePath("/courses/[slug]", "page");
+
+  return {
+    ok: true,
+    message:
+      before.email !== email
+        ? "Gespeichert. Die Anmelde-Adresse ist neu: Bitte unten die Einladung erneut senden."
+        : undefined,
+  };
 }
 
 const updateSiteContentSchema = z.object({

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { EMAIL_TEMPLATES, TEACHER_EMAIL_KEYS } from "@/lib/email-defaults";
-import { shortName } from "@/lib/names";
+import { fullName, shortName } from "@/lib/names";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { SITE_NAME } from "@/lib/site";
@@ -78,8 +78,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     where: isAdmin ? {} : { teacherId: session.user.id },
     select: { id: true, title: true },
   });
+  const teachers = isAdmin
+    ? await prisma.user.findMany({ where: { role: "TEACHER" }, select: { id: true, name: true, muslimName: true } })
+    : [];
   const crumbNames: Record<string, string> = Object.fromEntries([
     ...courses.map((c) => [`/teacher/courses/${c.id}`, c.title]),
+    ...teachers.map((t) => [`/admin/lehrer/${t.id}`, fullName(t)]),
     ...(isAdmin ? Object.entries(EMAIL_TEMPLATES).map(([key, t]) => [`/admin/emails/${key}`, t.label]) : []),
     ...TEACHER_EMAIL_KEYS.map((key) => [`/teacher/mailvorlagen/${key}`, EMAIL_TEMPLATES[key].label]),
   ]);
