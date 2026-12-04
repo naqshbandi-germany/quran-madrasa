@@ -4,10 +4,10 @@ import { type FamilyTier } from "@/lib/family-tiers";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
 
-// Familienpreis fuer Kinderkurse: Alle Kurse mit familyPricing teilen sich einen gestaffelten
+// Familienpreis fuer Quran-Kinderkurse: Alle Kurse mit familyPricing teilen sich einen gestaffelten
 // Stripe-Preis (Tarifmodell "gestaffelt"/graduated). Eine Familie (Konto) hat dafuer genau ein
-// Abo; jeder Kursplatz eines Kindes ist eine Einheit. Beispiel: 1. Platz 25 €, 2. und 3. je
-// 20 €, ab dem 4. Platz 0 € (also 25 / 45 / 65 €). Die Staffel wird nur in Stripe gepflegt.
+// Abo; jeder Kursplatz eines Kindes ist eine Einheit. Staffel seit Dez. 2026: 1. Platz 20 €,
+// 2. Platz 15 €, 3. Platz 10 €, ab dem 4. Platz 0 € (also 20 / 35 / 45 €). Die Staffel wird nur in Stripe gepflegt.
 
 export { familyTierSummary, familyTotalCents, type FamilyTier } from "@/lib/family-tiers";
 

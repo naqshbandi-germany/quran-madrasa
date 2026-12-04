@@ -218,7 +218,7 @@ export default async function CoursesPage({
                       <input type="hidden" name="familyPricingField" value="1" />
                       <label className="flex items-center gap-2 text-brand-700 sm:col-span-2">
                         <input type="checkbox" name="familyPricing" defaultChecked={course.familyPricing} />
-                        Kinderkurs mit Familienpreis (Stripe-Preis muss gestaffelt sein)
+                        Quran-Kinderkurs mit Familienpreis (Stripe-Preis muss gestaffelt sein)
                       </label>
                       <label className="text-brand-700">
                         Höchstzahl Teilnehmer (leer = unbegrenzt)

@@ -74,9 +74,9 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Familienpreis (Branch `feature/familienpreis`, noch nicht gemergt)
 
-- Nur Kinderkurse: 1 Platz 25 €, 2 Plätze 45 €, ab 3 Plätzen 65 € (Deckel). Staffel gilt über alle
-  Kinderkurse (ein Familien-Abo pro Konto), jeder Kursplatz zählt. In Stripe ein gestaffelter Preis
-  25/20/20/0. Erwachsene zahlen einen festen Preis.
+- Nur Quran-Kinderkurse (Stand 04.12.): 1 Platz 20 €, 2 Plätze 35 €, ab 3 Plätzen 45 € (Deckel; 50 € noch
+  in Prüfung). Staffel gilt über alle Quran-Kinderkurse (ein Familien-Abo pro Konto), jeder Kursplatz zählt.
+  In Stripe ein gestaffelter Preis 20/15/10/0. Andere Kinderkurse und Erwachsene zahlen einen festen Preis.
 - Umsetzung: `Course.familyPricing`, `Subscription.family`, Migration `20261130150000_familienpreis`.
   Abgelehnte Karte beim Dazubuchen: `payment_behavior: error_if_incomplete`, keine Einschreibung.
 - Getestet wird in der Vercel-Vorschau des Branches (eigene Test-DB, Stripe-Testschlüssel als

@@ -41,7 +41,7 @@ export default async function BillingPage() {
             >
               <div>
                 <p className="font-medium text-brand-700">
-                  {subscription.family ? "Familienpreis Kinderkurse" : (course?.title ?? subscription.courseId)}
+                  {subscription.family ? "Familienpreis Quran-Kinderkurse" : (course?.title ?? subscription.courseId)}
                 </p>
                 {subscription.family && subscription.enrollments.length > 0 && (
                   <ul className="mt-1 text-sm text-brand-700">

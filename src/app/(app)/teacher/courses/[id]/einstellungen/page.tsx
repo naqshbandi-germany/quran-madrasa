@@ -136,11 +136,11 @@ export default async function CourseSettingsPage({
               <input type="hidden" name="familyPricingField" value="1" />
               <label className="flex items-center gap-2 font-medium text-brand-700">
                 <input type="checkbox" name="familyPricing" defaultChecked={course.familyPricing} />
-                Kinderkurs mit Familienpreis
+                Quran-Kinderkurs mit Familienpreis
               </label>
               <p className="pl-6 text-xs text-brand-600">
-                Alle Kinderkurse mit Familienpreis nutzen dieselbe Stripe-Preis-ID: einen gestaffelten Monatspreis
-                (z. B. 1. Platz 25 €, 2. und 3. Platz je 20 €, ab dem 4. Platz 0 €). Eine Familie bekommt dafür ein
+                Alle Quran-Kinderkurse mit Familienpreis nutzen dieselbe Stripe-Preis-ID: einen gestaffelten Monatspreis
+                (1. Platz 20 €, 2. Platz 15 €, 3. Platz 10 €, ab dem 4. Platz 0 €, also 20 / 35 / 45 €). Eine Familie bekommt dafür ein
                 gemeinsames Abo über alle diese Kurse. „Preis pro Monat“ ist dann der Preis für den ersten Platz.
               </p>
             </div>

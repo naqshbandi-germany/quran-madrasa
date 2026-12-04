@@ -44,7 +44,7 @@ type Props = {
   freePlaces: number | null;
   // Einladung "ohne Zahlung": Teilnehmer werden direkt eingetragen, ohne Stripe.
   freeInvitationToken?: string | null;
-  // Kinderkurs mit Familienpreis: Staffel und schon belegte Plaetze im Familien-Abo
+  // Quran-Kinderkurs mit Familienpreis: Staffel und schon belegte Plaetze im Familien-Abo
   family?: { tiers: FamilyTier[]; places: number } | null;
 };
 
@@ -242,7 +242,7 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
         ) : (
           <>
             {family
-              ? `Familienpreis für alle Kinderkurse zusammen: ${familyTierSummary(family.tiers, money)} pro Monat`
+              ? `Familienpreis für alle Quran-Kinderkurse zusammen: ${familyTierSummary(family.tiers, money)} pro Monat`
               : `${formatPrice(course.priceCents, course.currency)} pro Teilnehmer und Monat`}
             {fee > 0 && ` · einmalig ${formatPrice(fee, course.currency)} Anmeldegebühr`} · monatlich
             kündbar

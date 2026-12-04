@@ -17,7 +17,7 @@ export function familyTotalCents(tiers: FamilyTier[], quantity: number) {
   return total;
 }
 
-// Kurzer Text zur Staffel, z. B. "1 Platz 25 €, 2 Plätze 45 €, ab 3 Plätzen 65 €".
+// Kurzer Text zur Staffel, z. B. "1 Platz 20 €, 2 Plätze 35 €, ab 3 Plätzen 45 €".
 // Ohne Deckel: die ersten drei Stufen und "jeder weitere Platz X €".
 export function familyTierSummary(tiers: FamilyTier[], format: (cents: number) => string) {
   const label = (n: number) => `${n} ${n === 1 ? "Platz" : "Plätze"}`;

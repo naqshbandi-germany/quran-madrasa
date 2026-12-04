@@ -4,7 +4,7 @@ type PricedCourse = { priceCents: number; currency: string; signupFeeCents: numb
 
 // Preisangabe fuer Kursseite und Anmeldung: Monatsbeitrag und optional eine einmalige
 // Anmeldegebuehr (z. B. symbolische 5 € in der Testphase bei 0 € pro Monat).
-// family: Staffel des Familienpreises als Text, z. B. "1 Platz 25 €, 2 Plätze 45 €, ab 3 Plätzen 65 €".
+// family: Staffel des Familienpreises als Text, z. B. "1 Platz 20 €, 2 Plätze 35 €, ab 3 Plätzen 45 €".
 export function priceSummary(course: PricedCourse, family?: string | null) {
   const fee = course.signupFeeCents && course.signupFeeCents > 0 ? course.signupFeeCents : null;
   const monthly = course.priceCents > 0 ? course.priceCents : 0;
@@ -24,7 +24,7 @@ export function priceSummary(course: PricedCourse, family?: string | null) {
   if (family) {
     return {
       headline: `${monthlyText} / Monat`,
-      detail: `Familienpreis für alle Kinderkurse zusammen: ${family}. Monatlich kündbar, keine Mindestlaufzeit.`,
+      detail: `Familienpreis für alle Quran-Kinderkurse zusammen: ${family}. Monatlich kündbar, keine Mindestlaufzeit.`,
     };
   }
   return { headline: `${monthlyText} / Monat`, detail: "Monatlich kündbar, keine Mindestlaufzeit" };
