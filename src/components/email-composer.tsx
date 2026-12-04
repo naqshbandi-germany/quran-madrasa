@@ -13,6 +13,7 @@ import type { EditableEmail } from "@/lib/email-templates";
 import { formatBytes } from "@/lib/media";
 import type { MediaItem } from "@/lib/media-items";
 import { SURAH_OPTIONS, sampleRangeFromForm } from "@/lib/surahs";
+import { SubmitButton } from "@/components/submit-button";
 
 export type ComposerCourse = {
   id: string;
@@ -474,26 +475,17 @@ export function EmailComposer({
         </>
       )}
 
-      {state.message && (
-        <p
-          role={state.ok ? "status" : "alert"}
-          className={`px-3 py-2 text-sm ${state.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900"}`}
-        >
-          {state.message}
-        </p>
-      )}
-
-      <button
-        type="submit"
-        disabled={pending || recipientCount === 0}
-        className="btn-primary px-5 py-2.5 disabled:opacity-60"
+      <SubmitButton
+        state={state}
+        pending={pending}
+        disabled={recipientCount === 0}
+        pendingLabel="Wird gesendet …"
+        savedLabel="Gesendet"
       >
-        {pending
-          ? "Wird gesendet …"
-          : sample
-            ? `Hörprobe von ${recipientCount} Teilnehmer${recipientCount === 1 ? "" : "n"} anfordern`
-            : `An ${recipientCount} Teilnehmer senden`}
-      </button>
+        {sample
+          ? `Hörprobe von ${recipientCount} Teilnehmer${recipientCount === 1 ? "" : "n"} anfordern`
+          : `An ${recipientCount} Teilnehmer senden`}
+      </SubmitButton>
 
       {pickerOpen && (
         <MediaPicker

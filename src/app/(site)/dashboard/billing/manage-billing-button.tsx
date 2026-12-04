@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ActionButton } from "@/components/submit-button";
 
 export function ManageBillingButton() {
   const [loading, setLoading] = useState(false);
@@ -19,12 +20,14 @@ export function ManageBillingButton() {
   }
 
   return (
-    <button
+    <ActionButton
+      type="button"
       onClick={handleClick}
-      disabled={loading}
-      className="btn-primary btn-display px-5 py-2.5 disabled:opacity-60"
+      pending={loading}
+      pendingLabel="Einen Moment …"
+      className="btn-primary btn-display px-5 py-2.5"
     >
-      {loading ? "Einen Moment..." : "Zum Kundenportal (kündigen / Zahlungsdaten ändern)"}
-    </button>
+      Zum Kundenportal (kündigen / Zahlungsdaten ändern)
+    </ActionButton>
   );
 }

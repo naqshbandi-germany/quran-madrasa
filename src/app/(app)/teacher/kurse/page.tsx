@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyButton } from "@/components/copy-button";
 import {
@@ -17,6 +18,7 @@ import { CourseStatusBadge } from "@/components/course-status-badge";
 import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
 import { SegmentedNav } from "@/components/segmented-nav";
+import { SubmitButton } from "@/components/submit-button";
 import { courseStatus, type CourseStatus } from "@/lib/course-status";
 import { TrashIcon } from "@/components/icons";
 import { ROW_ACTION, ROW_ACTION_DANGER, ROW_ACTIONS } from "@/components/row-action";
@@ -166,7 +168,7 @@ export default async function CoursesPage({
                     <summary className="cursor-pointer text-brand-700">
                       Preis, Plätze und Sichtbarkeit
                     </summary>
-                    <form
+                    <ActionForm
                       action={updateCourseSettings}
                       className="mt-2 grid gap-2 sm:grid-cols-2"
                     >
@@ -236,10 +238,13 @@ export default async function CoursesPage({
                         />
                         Versteckt (nur über geheimen Link erreichbar)
                       </label>
-                      <button className="btn-primary px-4 py-1.5 sm:col-span-2 sm:w-fit">
+                      <SubmitButton
+                        className="btn-primary px-4 py-1.5"
+                        wrapperClassName="sm:col-span-2"
+                      >
                         Einstellungen speichern
-                      </button>
-                    </form>
+                      </SubmitButton>
+                    </ActionForm>
                     {secretLink && (
                       <div className="mt-3 border-t border-brand-200 pt-3">
                         <p className="text-brand-700">
@@ -333,9 +338,14 @@ export default async function CoursesPage({
             required
             className="col-span-full border border-brand-300 px-3 py-2"
           />
-          <button className="btn-primary col-span-full px-4 py-2">
+          <SubmitButton
+            className="btn-primary px-4 py-2"
+            wrapperClassName="col-span-full"
+            pendingLabel="Wird angelegt …"
+            savedLabel="Kurs angelegt"
+          >
             Kurs anlegen
-          </button>
+          </SubmitButton>
         </form>
         <p className="mt-3 text-sm text-brand-600">
           Nach dem Anlegen bitte im Stripe-Dashboard einen monatlichen Preis für

@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { formatAttendance, getProgressSummaries, type ProgressSummary } from "@/lib/progress";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { removeWaitlistEntry } from "@/lib/waitlist-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 function progressLine(s: ProgressSummary | undefined) {
   if (!s || (s.recorded === 0 && !s.position && s.tajweedRating == null)) return undefined;
@@ -125,7 +126,9 @@ export default async function CourseParticipantsPage({ params }: { params: Promi
                               </option>
                             ))}
                           </select>
-                          <button className="btn-primary px-3 py-1">Dieselbe Person</button>
+                          <SubmitButton className="btn-primary px-3 py-1" pendingLabel="Wird zugeordnet …" savedLabel="Zugeordnet">
+                            Dieselbe Person
+                          </SubmitButton>
                         </form>
                       </details>
                     )}

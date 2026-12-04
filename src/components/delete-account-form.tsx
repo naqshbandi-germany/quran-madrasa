@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { deleteAccount, type DeleteAccountResult } from "@/lib/account-admin-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 type Teacher = { id: string; name: string; email: string };
 
@@ -98,21 +99,18 @@ export function DeleteAccountForm({
         />
       </label>
 
-      {state.message && (
-        <p role="alert" className="bg-red-50 px-3 py-2 text-sm text-red-900">
-          {state.message}
-        </p>
-      )}
       {!allAssigned && (
         <p className="text-sm text-brand-600">Erst alle Kurse und die Mediathek zuordnen.</p>
       )}
-      <button
-        type="submit"
-        disabled={!matches || !allAssigned || pending}
-        className="bg-red-800 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+      <SubmitButton
+        state={state}
+        pending={pending}
+        disabled={!matches || !allAssigned}
+        pendingLabel="Wird gelöscht …"
+        className="bg-red-800 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
       >
-        {pending ? "Wird gelöscht …" : "Konto endgültig löschen"}
-      </button>
+        Konto endgültig löschen
+      </SubmitButton>
     </form>
   );
 }

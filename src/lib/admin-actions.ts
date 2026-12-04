@@ -2,13 +2,14 @@
 
 import { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/auth";
 import { generateAccessCode } from "@/lib/course-access";
 import { explainFamilyPrice, loadFamilyTiers } from "@/lib/family-pricing";
+import { isPlaceholderEmail } from "@/lib/teacher-admin";
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "@/lib/time-zones";
+import type { ActionResult } from "@/lib/account-actions";
 import { prisma } from "@/lib/prisma";
 
 async function requireAdmin() {
@@ -21,58 +22,79 @@ async function requireAdmin() {
 
 // Lehrer, Admins und Schueler einladen: siehe lib/invite-actions.ts.
 
-const updateTeacherProfileSchema = z.object({
-  teacherId: z.string().cuid(),
-  email: z.string().trim().toLowerCase().email(),
-  bio: z
-    .string()
-    .optional()
-    .transform((v) => (v && v.trim() !== "" ? v.trim() : null)),
-  zoomEmail: z
-    .string()
-    .optional()
-    .transform((v) => (v && v.trim() !== "" ? v.trim().toLowerCase() : null))
-    .refine((v) => !v || z.string().email().safeParse(v).success, "Muss eine gültige E-Mail sein."),
-});
+function text(formData: FormData, key: string) {
+  return String(formData.get(key) ?? "").trim();
+}
 
-export async function updateTeacherProfile(formData: FormData) {
+// Angaben einer Lehrkraft (Detailseite /admin/lehrer/<id>). Gibt fehlerhafte Felder in errors
+// zurueck, damit das Formular sie markiert.
+export async function updateTeacherProfile(formData: FormData): Promise<ActionResult> {
   await requireAdmin();
 
-  const parsed = updateTeacherProfileSchema.parse({
-    teacherId: formData.get("teacherId"),
-    email: formData.get("email"),
-    bio: formData.get("bio"),
-    zoomEmail: formData.get("zoomEmail"),
-  });
-  const timeZoneValue = String(formData.get("timeZone") ?? "");
+  const teacherId = text(formData, "teacherId");
+  const name = text(formData, "name").replace(/\s+/g, " ");
+  const muslimName = text(formData, "muslimName").replace(/\s+/g, " ") || null;
+  let email = text(formData, "email").toLowerCase();
+  const zoomEmail = text(formData, "zoomEmail").toLowerCase() || null;
+  const bio = text(formData, "bio") || null;
+  const timeZoneValue = text(formData, "timeZone");
   // Deutsche Zeit wird als "leer" gespeichert (Standard).
   const timeZone = isKnownTimeZone(timeZoneValue) && timeZoneValue !== DEFAULT_TIME_ZONE ? timeZoneValue : null;
 
-  const taken = await prisma.user.findFirst({
-    where: { email: parsed.email, id: { not: parsed.teacherId } },
-    select: { id: true },
-  });
-  if (taken) redirect("/admin/lehrer?einladung=vergeben");
+  const errors: Record<string, string> = {};
+  if (name.length < 2) errors.name = "Bitte den Namen angeben.";
+  else if (name.length > 80) errors.name = "Der Name ist zu lang.";
+  if (muslimName && muslimName.length > 80) errors.muslimName = "Der Name ist zu lang.";
+  if (!z.string().email().safeParse(email).success) errors.email = "Bitte eine gültige E-Mail-Adresse angeben.";
+  if (zoomEmail && !z.string().email().safeParse(zoomEmail).success) {
+    errors.zoomEmail = "Bitte eine gültige E-Mail-Adresse angeben (kein Link).";
+  }
+  if (bio && bio.length > 5000) errors.bio = "Die Vita ist zu lang (höchstens 5000 Zeichen).";
+
+  const before = await prisma.user.findFirst({ where: { id: teacherId, role: Role.TEACHER }, select: { email: true } });
+  if (!before) return { ok: false, message: "Lehrkraft nicht gefunden." };
+  // Ohne echte Adresse (Platzhalter) darf das Feld leer bleiben, der Platzhalter bleibt dann.
+  if (!email && isPlaceholderEmail(before.email)) {
+    email = before.email;
+    delete errors.email;
+  }
+
+  if (!errors.email) {
+    const taken = await prisma.user.findFirst({ where: { email, id: { not: teacherId } }, select: { id: true } });
+    if (taken) errors.email = "Diese E-Mail-Adresse gehört schon zu einem anderen Konto.";
+  }
+  const messages = Object.values(errors);
+  if (messages.length > 0) {
+    return { ok: false, errors, message: messages.length === 1 ? messages[0] : "Bitte die markierten Felder prüfen." };
+  }
 
   // Neue Adresse: Links, die an die alte Adresse gingen, entwerten.
-  const before = await prisma.user.findUnique({ where: { id: parsed.teacherId }, select: { email: true } });
-  if (before && before.email !== parsed.email) {
-    await prisma.passwordResetToken.deleteMany({ where: { userId: parsed.teacherId } });
+  if (before.email !== email) {
+    await prisma.passwordResetToken.deleteMany({ where: { userId: teacherId } });
   }
 
   await prisma.user.update({
-    where: { id: parsed.teacherId, role: Role.TEACHER },
+    where: { id: teacherId, role: Role.TEACHER },
     // Das Foto wird getrennt hochgeladen (lib/teacher-photo-actions.ts).
-    data: { email: parsed.email, bio: parsed.bio, zoomEmail: parsed.zoomEmail, timeZone },
+    data: { name, muslimName, email, bio, zoomEmail, timeZone },
   });
 
   revalidatePath("/admin", "layout");
+  revalidatePath("/teacher", "layout");
   revalidatePath("/lehrer");
   // Stundenplan-Zeiten haengen an der Zeitzone der Lehrkraft.
   revalidatePath("/");
   revalidatePath("/quran");
   revalidatePath("/stundenplan");
   revalidatePath("/courses/[slug]", "page");
+
+  return {
+    ok: true,
+    message:
+      before.email !== email
+        ? "Gespeichert. Die Anmelde-Adresse ist neu: Bitte unten die Einladung erneut senden."
+        : undefined,
+  };
 }
 
 const updateSiteContentSchema = z.object({
@@ -154,11 +176,12 @@ const updateCourseSettingsSchema = z.object({
 });
 
 // Preis, Stripe-Preise, Teilnehmerbegrenzung und Sichtbarkeit eines Kurses. Ein versteckter Kurs
-// bekommt beim ersten Speichern automatisch einen geheimen Zugangscode.
-export async function updateCourseSettings(formData: FormData) {
+// bekommt beim ersten Speichern automatisch einen geheimen Zugangscode. Fehler kommen als
+// Meldung zurueck (ActionForm/SubmitButton), gespeichert wird dann nichts.
+export async function updateCourseSettings(formData: FormData): Promise<ActionResult> {
   await requireAdmin();
 
-  const parsed = updateCourseSettingsSchema.parse({
+  const parsedResult = updateCourseSettingsSchema.safeParse({
     courseId: formData.get("courseId"),
     price: formData.get("price") ?? undefined,
     stripePriceId: formData.get("stripePriceId") ?? undefined,
@@ -168,30 +191,65 @@ export async function updateCourseSettings(formData: FormData) {
     isHidden: formData.get("isHidden") === "on",
     teacherId: formData.get("teacherId") || undefined,
   });
-  // Fehler als Hinweis oben im Reiter Einstellungen statt einer Fehlerseite.
-  const fail = (message: string): never =>
-    redirect(`/teacher/courses/${parsed.courseId}/einstellungen?fehler=${encodeURIComponent(message)}`);
+  if (!parsedResult.success) {
+    const issue = parsedResult.error.issues[0];
+    // Alle betroffenen Felder markieren (Schluessel = name des Eingabefelds).
+    const errors: Record<string, string> = {};
+    for (const i of parsedResult.error.issues) {
+      if (typeof i.path[0] === "string") errors[i.path[0]] ??= i.message;
+    }
+    return {
+      ok: false,
+      message: `Nicht gespeichert: ${settingsFieldLabel(issue?.path[0])}${issue?.message ?? "ungültige Eingabe."}`,
+      errors,
+    };
+  }
+  const parsed = parsedResult.data;
+
   // Lehrkraft wechseln (nur Lehrkraefte und Admins kommen in Frage).
   if (parsed.teacherId) {
     const teacher = await prisma.user.findFirst({
       where: { id: parsed.teacherId, role: { in: [Role.TEACHER, Role.ADMIN] } },
       select: { id: true },
     });
-    if (!teacher) fail("Diese Lehrkraft gibt es nicht.");
+    if (!teacher) {
+      return {
+        ok: false,
+        message: "Nicht gespeichert: Diese Lehrkraft gibt es nicht.",
+        errors: { teacherId: "Diese Lehrkraft gibt es nicht." },
+      };
+    }
   }
 
+  // Betrag und Preis-ID der Anmeldegebuehr gehoeren zusammen: Stripe berechnet die Preis-ID,
+  // die Kursseite zeigt den Betrag. Fehlt eins davon, lieber nachfragen als still verwerfen.
   if (parsed.signupFee && !parsed.signupFeePriceId) {
-    fail("Für die Anmeldegebühr wird eine Stripe-Preis-ID (einmalig) benötigt.");
+    return {
+      ok: false,
+      message: "Nicht gespeichert: Für die Anmeldegebühr fehlt die Stripe-Preis-ID (einmalig, price_…).",
+      errors: { signupFeePriceId: "Stripe-Preis-ID fehlt." },
+    };
+  }
+  if (!parsed.signupFee && parsed.signupFeePriceId) {
+    return {
+      ok: false,
+      message:
+        "Nicht gespeichert: Zur Stripe-Preis-ID der Gebühr fehlt der Betrag. Bitte unter „Einmalige Anmeldegebühr in €“ denselben Betrag wie in Stripe eintragen (z. B. 5,00).",
+      errors: { signupFee: "Betrag fehlt." },
+    };
   }
 
   // Familienpreis braucht einen gestaffelten Stripe-Preis (sonst stimmt die Anzeige nicht).
   if (formData.get("familyPricing") === "on" && parsed.stripePriceId && !(await loadFamilyTiers(parsed.stripePriceId))) {
-    fail(
-      `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} taugt nicht als Familienpreis. ${await explainFamilyPrice(parsed.stripePriceId!)} Nötig ist ein Preis mit Preismodell „Gestaffelt“, monatlich, im selben Stripe-Konto bzw. derselben Sandbox wie der Schlüssel der Website.`,
-    );
+    return {
+      ok: false,
+      message: `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} taugt nicht als Familienpreis. ${await explainFamilyPrice(parsed.stripePriceId)} Nötig ist ein Preis mit Preismodell „Gestaffelt“, monatlich, im selben Stripe-Konto bzw. derselben Sandbox wie der Schlüssel der Website.`,
+      errors: { stripePriceId: "Kein gestaffelter Preis." },
+    };
   }
 
-  const course = await prisma.course.findUniqueOrThrow({ where: { id: parsed.courseId } });
+  const course = await prisma.course.findUnique({ where: { id: parsed.courseId } });
+  if (!course) return { ok: false, message: "Diesen Kurs gibt es nicht mehr." };
   await prisma.course.update({
     where: { id: course.id },
     data: {
@@ -211,10 +269,19 @@ export async function updateCourseSettings(formData: FormData) {
 
   revalidateCoursePages(course.slug);
   revalidatePath(`/teacher/courses/${course.id}`, "layout");
-  // Aus dem Reiter Einstellungen: Erfolg anzeigen (und eine alte Fehlermeldung in der Adresse loswerden).
-  if (formData.get("from") === "einstellungen") {
-    redirect(`/teacher/courses/${course.id}/einstellungen?hinweis=${encodeURIComponent("Gespeichert.")}`);
-  }
+  return { ok: true };
+}
+
+const SETTINGS_FIELD_LABELS: Record<string, string> = {
+  price: "Preis pro Monat: ",
+  stripePriceId: "Stripe-Preis-ID: ",
+  signupFee: "Anmeldegebühr: ",
+  signupFeePriceId: "Stripe-Preis-ID der Gebühr: ",
+  maxParticipants: "Höchstzahl Teilnehmer: ",
+};
+
+function settingsFieldLabel(key: PropertyKey | undefined) {
+  return typeof key === "string" ? (SETTINGS_FIELD_LABELS[key] ?? "") : "";
 }
 
 // Neuer geheimer Link fuer einen versteckten Kurs; der alte Link funktioniert danach nicht mehr.

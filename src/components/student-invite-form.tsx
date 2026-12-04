@@ -11,7 +11,6 @@ import {
 } from "react";
 
 import { CopyButton } from "@/components/copy-button";
-import { DateTimeField } from "@/components/date-time-fields";
 import { EmailPreview } from "@/components/email-preview";
 import { PencilIcon, XIcon } from "@/components/icons";
 import { SampleRangeFields } from "@/components/sample-range-fields";
@@ -24,6 +23,8 @@ import {
 } from "@/lib/invite-actions";
 import type { KnownInvitee } from "@/lib/invitees";
 import { SAMPLE_WHEN, sampleBlockHtml } from "@/lib/sample-block";
+import { TrialSlotFields } from "@/components/trial-slot-fields";
+import { ActionButton } from "@/components/submit-button";
 
 // guestId: aus einer Probestunde uebernommen, die Einladung wird mit dem Gast verknuepft.
 type Entry = { name: string; email: string; guestId?: string };
@@ -115,6 +116,8 @@ export function StudentInviteForm({
   // Probestunde, aus der die vorbelegten Gaeste stammen
   initialGuestSourceId?: string;
 }) {
+  // Welcher Knopf gedrueckt wurde: nur der zeigt "Wird gesendet …" bzw. "Wird erstellt …".
+  const [delivery, setDelivery] = useState<"mail" | "link">("mail");
   const [state, formAction, pending] = useActionState<
     StudentInviteState,
     FormData
@@ -635,43 +638,16 @@ export function StudentInviteForm({
                   Unterrichtsraum.
                 </p>
               ) : (
-                <>
-                  <div className="flex flex-wrap gap-3">
-                    <div className="min-w-[20rem] text-sm text-brand-800">
-                      <label htmlFor="probestunde-date">
-                        Datum und Uhrzeit
-                      </label>
-                      <DateTimeField
-                        name="trialStartsAt"
-                        idPrefix="probestunde"
-                        value={trialStartsAt}
-                        onChange={setTrialStartsAt}
-                        notBefore="today"
-                      />
-                    </div>
-                    <label className="text-sm text-brand-800">
-                      Dauer
-                      <select
-                        name="trialDuration"
-                        value={trialDuration}
-                        onChange={(e) => setTrialDuration(e.target.value)}
-                        className={`${INPUT} mt-1 block`}
-                      >
-                        <option value="30">30 Minuten</option>
-                        <option value="45">45 Minuten</option>
-                        <option value="60">60 Minuten</option>
-                      </select>
-                    </label>
-                  </div>
-                  <p className="text-xs text-brand-600">
-                    Ein gemeinsamer Termin für alle Eingeladenen
-                    {timeZoneHint ? `, Uhrzeit in ${timeZoneHint}` : ""}. Die
-                    Eingeladenen brauchen kein Konto: Sie bekommen den Link zum
-                    Unterrichtsraum mit Kalendereintrag und werden einen Tag und
-                    eine Stunde vorher erinnert. Die Probestunde erscheint unter
-                    „Termine“.
-                  </p>
-                </>
+                <TrialSlotFields
+                  idPrefix="probestunde"
+                  startsAtName="trialStartsAt"
+                  durationName="trialDuration"
+                  startsAt={trialStartsAt}
+                  onStartsAtChange={setTrialStartsAt}
+                  duration={trialDuration}
+                  onDurationChange={setTrialDuration}
+                  timeZoneHint={timeZoneHint}
+                />
               )}
             </div>
           </div>
@@ -737,35 +713,34 @@ export function StudentInviteForm({
         </p>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="submit"
+          <ActionButton
             name="delivery"
             value="mail"
-            disabled={pending}
-            className="btn-primary px-4 py-2 text-sm disabled:opacity-60"
+            pending={pending}
+            active={delivery === "mail"}
+            pendingLabel="Wird gesendet …"
+            onClick={() => setDelivery("mail")}
+            className="btn-primary px-4 py-2 text-sm"
           >
             {allEntries.length > 1
               ? `${allEntries.length} Schüler per E-Mail einladen`
               : "Per E-Mail einladen"}
-          </button>
-          <button
-            type="submit"
+          </ActionButton>
+          <ActionButton
             name="delivery"
             value="link"
-            disabled={pending}
-            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 disabled:opacity-60"
+            pending={pending}
+            active={delivery === "link"}
+            pendingLabel="Wird erstellt …"
+            onClick={() => setDelivery("link")}
+            className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50"
           >
             {trial
               ? "Nachricht für WhatsApp erstellen"
               : allEntries.length > 1
                 ? `${allEntries.length} Links erstellen`
                 : "Link erstellen"}
-          </button>
-          {pending && (
-            <span className="self-center text-sm text-brand-600">
-              Einen Moment …
-            </span>
-          )}
+          </ActionButton>
         </div>
       </form>
 

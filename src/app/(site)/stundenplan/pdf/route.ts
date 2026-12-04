@@ -9,7 +9,7 @@ export async function GET() {
   const courses = await prisma.course.findMany({
     where: { isPublished: true, isHidden: false },
     orderBy: { title: "asc" },
-    include: { scheduleSlots: true, teacher: { select: { timeZone: true } } },
+    include: { scheduleSlots: true, teacher: { select: { id: true, name: true, muslimName: true, timeZone: true } } },
   });
 
   const pdf = await renderTimetablePdf(buildTimetable(courses));

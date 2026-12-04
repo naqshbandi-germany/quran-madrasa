@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useMemo, useRef, useState } from "react";
 
 import type { ActionResult } from "@/lib/account-actions";
 import { TEACHER_PHOTO_MAX_BYTES } from "@/lib/teacher-photo";
 import { removeTeacherPhoto, uploadTeacherPhoto } from "@/lib/teacher-photo-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 const INITIAL: ActionResult = { ok: false };
 
@@ -62,7 +63,11 @@ export function TeacherPhotoForm({
   const [removeState, removeAction, removing] = useActionState(removeTeacherPhoto, INITIAL);
 
   const shown = preview ?? image;
-  const message = state.errors?.photo ?? state.message;
+  // Fehler zum Foto steht in errors.photo; der SubmitButton zeigt es wie jede andere Meldung.
+  const uploadResult = useMemo(
+    () => (state.errors?.photo ? { ok: false, message: state.errors.photo } : state),
+    [state],
+  );
 
   return (
     <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
@@ -92,9 +97,15 @@ export function TeacherPhotoForm({
               className="max-w-full text-sm file:mr-2 file:border file:border-brand-300 file:bg-white file:px-3 file:py-1.5 file:text-sm"
             />
           </label>
-          <button disabled={uploading} className="btn-primary px-4 py-1.5 text-sm disabled:opacity-60">
-            {uploading ? "Wird hochgeladen …" : "Foto hochladen"}
-          </button>
+          <SubmitButton
+            state={uploadResult}
+            pending={uploading}
+            pendingLabel="Wird hochgeladen …"
+            savedLabel="Foto gespeichert"
+            className="btn-primary px-4 py-1.5 text-sm"
+          >
+            Foto hochladen
+          </SubmitButton>
         </form>
         {image && !preview && (
           <form action={removeAction}>
@@ -107,11 +118,6 @@ export function TeacherPhotoForm({
         <p className="text-xs text-brand-600">
           JPG, PNG oder WebP. Wird quadratisch zugeschnitten und erscheint rund auf der Seite „Unsere Lehrer“.
         </p>
-        {message && (
-          <p role={state.ok ? "status" : "alert"} className={`text-xs ${state.ok ? "text-green-800" : "text-red-800"}`}>
-            {message}
-          </p>
-        )}
         {removeState.message && !image && (
           <p role="status" className="text-xs text-green-800">
             {removeState.message}

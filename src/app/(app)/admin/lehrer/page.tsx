@@ -1,131 +1,114 @@
 import Link from "next/link";
 
 import { InviteForm } from "@/components/invite-form";
-import { TeacherPhotoForm } from "@/components/teacher-photo-form";
-import { updateTeacherProfile } from "@/lib/admin-actions";
-import { inviteStaff, resendStaffInvite } from "@/lib/invite-actions";
-import { prisma } from "@/lib/prisma";
-import { TIME_ZONE_OPTIONS, teacherTimeZone } from "@/lib/time-zones";
 import { JumpToButton } from "@/components/jump-to-button";
 import { PageHeader } from "@/components/page-header";
-import { TrashIcon } from "@/components/icons";
-import { ROW_ACTION_DANGER } from "@/components/row-action";
+import { inviteStaff } from "@/lib/invite-actions";
+import { fullName } from "@/lib/names";
+import { prisma } from "@/lib/prisma";
+import { isPlaceholderEmail } from "@/lib/teacher-admin";
 
 export const metadata = { title: "Lehrer" };
 export const dynamic = "force-dynamic";
 
-// Lehrkraefte: Profil (Foto, Zoom-Konto, Zeitzone, Vita), Einladung und Loeschen. ?einladung=vergeben
-// nach dem Speichern, wenn die E-Mail-Adresse schon zu einem anderen Konto gehoert.
-export default async function AdminTeachersPage({ searchParams }: { searchParams: Promise<{ einladung?: string }> }) {
-  const { einladung } = await searchParams;
+const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" });
+
+// Lehrkraefte als Liste wie bei den Schuelern: Name, E-Mail, Kurse, seit wann. Die Angaben
+// (Profil, Zoom, Zeitzone, Einladung, Loeschen) stehen auf der Detailseite /admin/lehrer/<id>.
+export default async function AdminTeachersPage() {
   const teachers = await prisma.user.findMany({
     where: { role: "TEACHER" },
-    orderBy: { createdAt: "desc" },
-    include: { _count: { select: { taughtCourses: true } } },
+    select: {
+      id: true,
+      name: true,
+      muslimName: true,
+      email: true,
+      image: true,
+      createdAt: true,
+      taughtCourses: { select: { id: true, title: true }, orderBy: { title: "asc" } },
+    },
   });
+  const list = teachers.sort((a, b) => fullName(a).localeCompare(fullName(b), "de"));
 
   return (
     <div className="space-y-8">
       <PageHeader
         title="Lehrer"
-        description="Alle Lehrkräfte mit ihren Kursen und Zoom-Konten. Neue Lehrkräfte lädst du per E-Mail ein."
+        description="Alle Lehrkräfte mit ihren Kursen. Klick auf einen Namen, um Profil, Zoom-Konto und Zeitzone zu bearbeiten oder die Einladung erneut zu senden."
         actions={<JumpToButton targetId="lehrer-einladen">Lehrer einladen</JumpToButton>}
       />
 
-      {einladung === "vergeben" && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
-          Diese E-Mail-Adresse gehört schon zu einem anderen Konto.
-        </p>
-      )}
+      <section aria-labelledby="liste" className="space-y-3">
+        <h2 id="liste" className="font-semibold text-azure-800">
+          Lehrkräfte ({list.length})
+        </h2>
 
-      <section aria-label="Lehrkräfte" className="border border-gold-400/40 bg-white p-5">
-        {teachers.length === 0 ? (
-          <p className="text-sm text-brand-600">Noch keine Lehrer angelegt.</p>
+        {list.length === 0 ? (
+          <p className="border border-brand-200 bg-white p-4 text-sm text-brand-600">Noch keine Lehrer angelegt.</p>
         ) : (
-          <div className="space-y-2">
-            {teachers.map((teacher) => (
-              <details key={teacher.id} className="border border-brand-300 px-3 py-2">
-                <summary className="cursor-pointer text-sm text-brand-900">
-                  {teacher.name} ({teacher.email}) · {teacher._count.taughtCourses} Kurse
-                </summary>
-                <div className="mt-3 border-t border-brand-100 pt-3">
-                  <TeacherPhotoForm teacherId={teacher.id} teacherName={teacher.name} image={teacher.image} />
-                </div>
-                <form
-                  action={updateTeacherProfile}
-                  className="mt-3 grid gap-2 border-t border-brand-100 pt-3 sm:grid-cols-2"
-                >
-                  <input type="hidden" name="teacherId" value={teacher.id} />
-                  <label className="flex flex-col text-xs text-brand-700 sm:col-span-2">
-                    E-Mail-Adresse (Anmeldung)
-                    <input
-                      name="email"
-                      type="email"
-                      required
-                      defaultValue={teacher.email}
-                      className="mt-1 border border-brand-300 px-3 py-2 text-sm"
-                    />
-                  </label>
-                  <label className="flex flex-col text-sm text-brand-700 sm:col-span-2">
-                    Zoom-Konto: E-Mail-Adresse der Lehrkraft bei Zoom (kein Link)
-                    <input
-                      name="zoomEmail"
-                      type="email"
-                      placeholder="name@beispiel.de"
-                      defaultValue={teacher.zoomEmail ?? ""}
-                      className="mt-1 border border-brand-300 px-3 py-2 text-sm"
-                    />
-                  </label>
-                  <label className="flex flex-col text-sm text-brand-700 sm:col-span-2">
-                    Zeitzone (für Kurszeiten und die Anzeige im Lehrer-Bereich)
-                    <select
-                      name="timeZone"
-                      defaultValue={teacherTimeZone(teacher)}
-                      className="mt-1 border border-brand-300 bg-white px-3 py-2 text-sm"
-                    >
-                      {TIME_ZONE_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <textarea
-                    name="bio"
-                    placeholder="Kurze Vita"
-                    defaultValue={teacher.bio ?? ""}
-                    rows={2}
-                    className="border border-brand-300 px-3 py-2 text-sm sm:col-span-2"
-                  />
-                  <button className="btn-primary px-4 py-1.5 text-sm sm:col-span-2 sm:w-fit">
-                    Profil speichern
-                  </button>
-                </form>
-                <div className="mt-3 border-t border-brand-100 pt-3">
-                  <p className="mb-2 text-xs text-brand-600">
-                    Neuer Link zum Festlegen des Passworts für {teacher.email}:
-                  </p>
-                  <InviteForm
-                    action={resendStaffInvite}
-                    mailLabel="Einladung erneut senden"
-                    linkLabel="Neuen Link erstellen"
-                  >
-                    <input type="hidden" name="userId" value={teacher.id} />
-                  </InviteForm>
-                </div>
-                <p className="mt-3 border-t border-brand-100 pt-3 text-sm">
-                  <Link href={`/admin/konten/${teacher.id}`} className={ROW_ACTION_DANGER}>
-                    <TrashIcon />
-                    Lehrer-Konto löschen …
-                  </Link>{" "}
-                  <span className="text-xs text-brand-600">
-                    Vorher werden die Kurse und die Mediathek einer anderen Lehrkraft zugeordnet. Hat
-                    die Lehrkraft nur eine neue E-Mail-Adresse, nicht löschen: oben die Adresse ändern
-                    und die Einladung erneut senden.
-                  </span>
-                </p>
-              </details>
-            ))}
+          <div className="overflow-x-auto border border-brand-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-brand-200 bg-brand-50 text-brand-700">
+                <tr>
+                  <th scope="col" className="px-4 py-2 font-semibold">Name</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">E-Mail</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Kurse</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Seit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-200">
+                {list.map((teacher) => (
+                  <tr key={teacher.id} className="align-top">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        {teacher.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={teacher.image} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700"
+                          >
+                            {teacher.name.charAt(0)}
+                          </span>
+                        )}
+                        <Link
+                          href={`/admin/lehrer/${teacher.id}`}
+                          className="font-medium text-brand-900 underline hover:text-azure-800"
+                        >
+                          {fullName(teacher)}
+                        </Link>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-brand-800">
+                      {isPlaceholderEmail(teacher.email) ? (
+                        <span className="text-amber-800">noch keine E-Mail-Adresse</span>
+                      ) : (
+                        <a href={`mailto:${teacher.email}`} className="underline">
+                          {teacher.email}
+                        </a>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {teacher.taughtCourses.length === 0 ? (
+                        <span className="text-brand-600">keine</span>
+                      ) : (
+                        teacher.taughtCourses.map((course) => (
+                          <Link
+                            key={course.id}
+                            href={`/teacher/courses/${course.id}`}
+                            className="block text-brand-700 underline"
+                          >
+                            {course.title}
+                          </Link>
+                        ))
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-brand-600">{dateFormat.format(teacher.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

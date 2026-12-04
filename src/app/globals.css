@@ -104,3 +104,38 @@ h3 {
   font-weight: inherit;
   font-size: inherit;
 }
+
+/* Rueckmeldung "Gespeichert" neben dem Speichern-Knopf (SubmitButton): kurz einblenden. */
+@keyframes save-flash-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.save-flash {
+  animation: save-flash-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .save-flash {
+    animation: none;
+  }
+}
+
+/* Feld mit Fehler nach dem Speichern (ActionForm): dezent roter Rahmen und Hintergrund. */
+[data-field-error] {
+  border-color: theme("colors.red.600") !important;
+  background-color: theme("colors.red.50") !important;
+  box-shadow: 0 0 0 1px theme("colors.red.600");
+}
+
+[data-field-error]:focus,
+[data-field-error]:focus-visible {
+  outline-color: theme("colors.red.600") !important;
+  border-color: theme("colors.red.600") !important;
+}

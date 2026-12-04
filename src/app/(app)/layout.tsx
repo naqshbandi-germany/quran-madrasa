@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { EMAIL_TEMPLATES, TEACHER_EMAIL_KEYS } from "@/lib/email-defaults";
-import { shortName } from "@/lib/names";
+import { fullName, shortName } from "@/lib/names";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { SITE_NAME } from "@/lib/site";
@@ -78,8 +78,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     where: isAdmin ? {} : { teacherId: session.user.id },
     select: { id: true, title: true },
   });
+  const teachers = isAdmin
+    ? await prisma.user.findMany({ where: { role: "TEACHER" }, select: { id: true, name: true, muslimName: true } })
+    : [];
   const crumbNames: Record<string, string> = Object.fromEntries([
     ...courses.map((c) => [`/teacher/courses/${c.id}`, c.title]),
+    ...teachers.map((t) => [`/admin/lehrer/${t.id}`, fullName(t)]),
     ...(isAdmin ? Object.entries(EMAIL_TEMPLATES).map(([key, t]) => [`/admin/emails/${key}`, t.label]) : []),
     ...TEACHER_EMAIL_KEYS.map((key) => [`/teacher/mailvorlagen/${key}`, EMAIL_TEMPLATES[key].label]),
   ]);
@@ -95,10 +99,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
+        <header id="app-header" className="z-30 border-b border-brand-200 bg-white lg:sticky lg:top-0">
           <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-4 sm:px-8">
             <AppBreadcrumbs names={crumbNames} />
           </div>
+          {/* Kompakter Seitenkopf beim Scrollen (StickyOnScroll), ueber dem Inhalt ohne ihn zu verschieben */}
+          <div
+            id="sticky-page-bar"
+            className="absolute inset-x-0 top-full hidden border-b border-brand-200 bg-white shadow-sm lg:block lg:empty:hidden"
+          />
         </header>
 
         <main className="flex-1 px-4 py-8 sm:px-8 sm:py-10">

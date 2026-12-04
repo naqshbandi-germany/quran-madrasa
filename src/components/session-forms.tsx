@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { DateField, TimeField } from "@/components/date-time-fields";
 import { DURATIONS, inputClass, minutes, timeOf } from "@/components/series-form";
 import { createClassSession, type SessionField, type SessionFormState } from "@/lib/teacher-actions";
+import { SubmitButton } from "@/components/submit-button";
 
 // Formular fuer eine einzelne Stunde (die Terminserie steht in series-form.tsx). Im Reiter
 // Sitzungen steht der Kurs fest (courseId), unter Termine > "Termin anlegen" wird er aus einer
@@ -249,9 +250,9 @@ export function SingleSessionForm({
       </label>
 
       <div className="col-span-full">
-        <button disabled={pending} className="btn-primary px-4 py-2 disabled:opacity-60">
-          {pending ? "Wird angelegt …" : "Stunde anlegen"}
-        </button>
+        <SubmitButton pending={pending} pendingLabel="Wird angelegt …" className="btn-primary px-4 py-2">
+          Stunde anlegen
+        </SubmitButton>
       </div>
     </form>
   );

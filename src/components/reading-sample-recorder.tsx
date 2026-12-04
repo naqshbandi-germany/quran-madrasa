@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { LiveWaveform, WaveformBars } from "@/components/live-waveform";
+import { ActionButton } from "@/components/submit-button";
 
 type Option = { id: string; label: string };
 
@@ -304,14 +305,16 @@ export function ReadingSampleRecorder({
               </span>
             </label>
           )}
-          <button
+          <ActionButton
             type="button"
             onClick={send}
-            disabled={isSending || (Boolean(guestToken) && !consent)}
-            className="btn-primary px-4 py-2 disabled:opacity-60"
+            pending={isSending}
+            disabled={Boolean(guestToken) && !consent}
+            pendingLabel="Wird hochgeladen …"
+            className="btn-primary px-4 py-2"
           >
-            {isSending ? "Wird hochgeladen …" : "An die Lehrkraft senden"}
-          </button>
+            An die Lehrkraft senden
+          </ActionButton>
         </div>
       )}
 

@@ -5,6 +5,7 @@ import {
   toGermanTime,
   toGermanTimeRange,
 } from "@/lib/schedule-time";
+import { fullName } from "@/lib/names";
 import type { IconName } from "@/lib/timetable-art";
 import { DEFAULT_TIME_ZONE, teacherTimeZone } from "@/lib/time-zones";
 
@@ -24,7 +25,13 @@ export type TimetableBlock = {
   palette: BlockPalette;
   icon: IconName;
   marked: boolean;
+  // Schluessel der Legende (Farbgruppe), damit gefilterte Ansichten nur passende Eintraege zeigen.
+  legendKey: string;
+  teacherId: string | null;
+  teacherName: string | null;
 };
+
+export type TimetableTeacher = { id: string; name: string };
 
 export type LegendEntry = { key: string; label: string; palette: BlockPalette; icon: IconName };
 
@@ -34,7 +41,7 @@ type TimetableCourse = {
   category: string;
   scheduleSlots: { weekday: string; startTime: string; endTime: string; note: string | null }[];
   // Lehrkraft des Kurses: die Stundenplan-Zeiten gelten in ihrer Zeitzone.
-  teacher?: { timeZone: string | null } | null;
+  teacher?: { id?: string; name?: string; muslimName?: string | null; timeZone: string | null } | null;
 };
 
 // 5-Minuten-Raster, damit auch Termine wie 15:50 oder 17:40 exakt im Raster liegen.
@@ -92,8 +99,6 @@ export function buildTimetable(courses: TimetableCourse[], now: Date = new Date(
   const paletteIndexByKey = new Map<string, number>();
   let nextFreeIndex = Object.keys(FIXED_PALETTE_INDEX).length;
   const alternativeSlugs = new Set(ALTERNATIVE_TIMES.map((a) => a.slug));
-  let minStart = Infinity;
-  let maxEnd = -Infinity;
 
   for (const course of courses) {
     const key = colorKey(course);
@@ -122,11 +127,21 @@ export function buildTimetable(courses: TimetableCourse[], now: Date = new Date(
         palette,
         icon,
         marked: alternativeSlugs.has(course.slug),
+        legendKey: key,
+        teacherId: course.teacher?.id ?? null,
+        teacherName: course.teacher?.name ? fullName({ name: course.teacher.name, muslimName: course.teacher.muslimName }) : null,
       });
-      minStart = Math.min(minStart, startMinutes);
-      maxEnd = Math.max(maxEnd, endMinutes);
     }
   }
+
+  // Lehrkraefte mit mindestens einem Termin, fuer den Filter im Stundenplan.
+  const teacherMap = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.teacherId && block.teacherName) teacherMap.set(block.teacherId, block.teacherName);
+  }
+  const teachers: TimetableTeacher[] = [...teacherMap]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
 
   const legend: LegendEntry[] = [];
   const seenKeys = new Set<string>();
@@ -160,19 +175,18 @@ export function buildTimetable(courses: TimetableCourse[], now: Date = new Date(
     footnotes.push(`* Alternative Zeiten (nur für markierte Kurse): ${alternatives.join(" | ")}`);
   }
 
+  return { ...layoutTimetable(blocks), blocks, legend, footnotes, teachers };
+}
+
+// Raster fuer eine Auswahl von Terminen: belegte Wochentage und Zeitspanne auf volle Stunden
+// gerundet. Darf auch im Browser verwendet werden (Filter im Stundenplan).
+export function layoutTimetable(blocks: TimetableBlock[]) {
   if (blocks.length === 0) {
-    return {
-      days: [] as string[],
-      timeMarks: [] as number[],
-      gridStart: 0,
-      gridEnd: 0,
-      totalRows: 0,
-      blocks,
-      legend,
-      footnotes,
-    };
+    return { days: [] as string[], timeMarks: [] as number[], gridStart: 0, gridEnd: 0, totalRows: 0 };
   }
 
+  const minStart = Math.min(...blocks.map((b) => b.startMinutes));
+  const maxEnd = Math.max(...blocks.map((b) => b.endMinutes));
   const gridStart = Math.floor(minStart / 60) * 60;
   const gridEnd = Math.ceil(maxEnd / 60) * 60;
   const totalRows = (gridEnd - gridStart) / ROW_MINUTES;
@@ -182,7 +196,7 @@ export function buildTimetable(courses: TimetableCourse[], now: Date = new Date(
 
   const days = WEEKDAY_ORDER.filter((day) => blocks.some((b) => b.weekday === day));
 
-  return { days, timeMarks, gridStart, gridEnd, totalRows, blocks, legend, footnotes };
+  return { days, timeMarks, gridStart, gridEnd, totalRows };
 }
 
 export type Timetable = ReturnType<typeof buildTimetable>;
