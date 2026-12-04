@@ -8,7 +8,7 @@ export function callName(person: Named) {
   return person.muslimName?.trim() || person.name;
 }
 
-const TITLES = new Set(["ustadh", "ustadha", "ustad", "sheikh", "shaykh", "scheich", "imam", "hafiz", "dr."]);
+const TITLES = new Set(["ustadh", "ustadha", "ustad", "sheikh", "shaykh", "scheich", "imam", "hafiz", "hajja", "hajji", "hadscha", "hadschi", "dr."]);
 
 // Kurzform fuer die Kopfzeile: muslimischer Name, sonst der Vorname.
 export function shortName(person: Named) {
