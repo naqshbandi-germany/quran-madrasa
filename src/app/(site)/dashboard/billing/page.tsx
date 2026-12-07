@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { ManageBillingButton } from "./manage-billing-button";
@@ -52,6 +54,12 @@ export default async function BillingPage() {
                     ))}
                   </ul>
                 )}
+                {subscription.sadaqaPlaces > 0 && (
+                  <p className="mt-1 text-sm text-brand-700">
+                    Dazu {subscription.sadaqaPlaces} Sadaqa-{subscription.sadaqaPlaces === 1 ? "Platz" : "Plätze"}, anonym
+                    verschenkt. JazakAllahu khayran!
+                  </p>
+                )}
                 <p className="text-sm text-brand-600">
                   Status: {subscription.status}
                   {subscription.cancelAtPeriodEnd &&
@@ -71,6 +79,13 @@ export default async function BillingPage() {
       </div>
 
       {subscriptions.length > 0 && <ManageBillingButton />}
+
+      <p className="border-t border-brand-200 pt-4 text-sm text-brand-700">
+        Du möchtest Familien mit wenig Geld den Unterricht ermöglichen?{" "}
+        <Link href="/foerdern" className="font-medium text-azure-800 underline">
+          Fördermitglied werden
+        </Link>
+      </p>
     </div>
   );
 }

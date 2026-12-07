@@ -2,7 +2,9 @@ import { SubscriptionStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type Stripe from "stripe";
 
+import { courseItem, sadaqaOf } from "@/lib/fund";
 import { sendEnrollmentConfirmation } from "@/lib/notification-email";
+import { syncSupportMembership } from "@/lib/support-membership";
 import { recordEvent } from "@/lib/notifications";
 import { callName, fullName } from "@/lib/names";
 import { adoptTrialSamplesSafely } from "@/lib/trial-samples";
@@ -30,14 +32,20 @@ function mapStripeStatus(status: Stripe.Subscription.Status): SubscriptionStatus
 // Familien-Abo (metadata.family): courseId und participantIds beschreiben nur die erste
 // Anmeldung; spaeter dazugebuchte Plaetze (auch in anderen Kursen) stehen nur in der Datenbank.
 export async function syncSubscription(subscription: Stripe.Subscription) {
+  // Foerdermitgliedschaft (ohne Konto und Kurs): eigener Abgleich.
+  if (subscription.metadata.kind === "support") {
+    await syncSupportMembership(subscription);
+    return;
+  }
   const userId = subscription.metadata.userId;
   const courseId = subscription.metadata.courseId;
   const family = subscription.metadata.family === "1";
   if (!userId || !courseId) return;
 
-  // Seit neueren Stripe-API-Versionen liegt current_period_end an den Items. Wir haben
-  // immer genau eine Position pro Abo; deren Menge ist die Zahl der Teilnehmer.
-  const item = subscription.items.data[0];
+  // Seit neueren Stripe-API-Versionen liegt current_period_end an den Items. Die Kursposition
+  // ist die Zahl der Teilnehmer; dazu kann eine Position mit Sadaqa-Plaetzen kommen.
+  const item = courseItem(subscription);
+  const sadaqa = sadaqaOf(subscription);
   const data = {
     userId,
     courseId: family ? null : courseId,
@@ -46,6 +54,8 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
     currentPeriodEnd: new Date((item?.current_period_end ?? 0) * 1000),
     cancelAtPeriodEnd: subscription.cancel_at_period_end,
     quantity: item?.quantity ?? 1,
+    sadaqaPlaces: sadaqa.places,
+    sadaqaMonthlyCents: sadaqa.monthlyCents,
   };
 
   // Vorheriger Stand, um Kuendigung und Ende des Abos zu erkennen.
@@ -147,18 +157,33 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
     ).map((e) => e.participantId),
   );
 
+  // Vergünstigter Platz aus dem Foerdertopf (Eigenanteil): Platz mit den Einschreibungen
+  // verknuepfen und die Einladung als benutzt markieren.
+  const fundGrantId = subscription.metadata.fundGrantId
+    ? ((await prisma.fundGrant.findFirst({ where: { id: subscription.metadata.fundGrantId, courseId }, select: { id: true } }))
+        ?.id ?? null)
+    : null;
+
   const newEnrollmentIds: string[] = [];
   for (const participant of participants) {
     const enrollment = await prisma.enrollment.upsert({
       where: { participantId_courseId: { participantId: participant.id, courseId } },
-      create: { userId, participantId: participant.id, courseId, subscriptionId: saved.id },
-      update: { subscriptionId: saved.id },
+      create: { userId, participantId: participant.id, courseId, subscriptionId: saved.id, fundGrantId },
+      update: { subscriptionId: saved.id, ...(fundGrantId ? { fundGrantId } : {}) },
     });
     if (!alreadyEnrolled.has(participant.id)) newEnrollmentIds.push(enrollment.id);
   }
   // Wer jetzt eingeschrieben ist, steht nicht mehr zusaetzlich auf der Warteliste.
   if (newEnrollmentIds.length > 0) await removeEnrolledFromWaitlist(courseId);
   refreshCourses();
+  if (fundGrantId && participants.length > 0) {
+    // Stripe schickt pro Abo mehrere Ereignisse: nur das erste Einloesen zaehlt.
+    await prisma.fundGrant.updateMany({ where: { id: fundGrantId, redeemedAt: null }, data: { redeemedAt: new Date() } });
+    const grant = await prisma.fundGrant.findUnique({ where: { id: fundGrantId }, select: { invitationId: true } });
+    if (grant?.invitationId) {
+      await prisma.invitation.updateMany({ where: { id: grant.invitationId, usedAt: null }, data: { usedAt: new Date() } });
+    }
+  }
 
   const newParticipantIds = participants.map((p) => p.id).filter((id) => !alreadyEnrolled.has(id));
   // Hoerproben aus einer Probestunde (gleiche E-Mail-Adresse) dem Teilnehmer zuordnen.

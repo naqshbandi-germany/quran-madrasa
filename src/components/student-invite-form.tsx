@@ -14,7 +14,7 @@ import { CopyButton } from "@/components/copy-button";
 import { EmailPreview } from "@/components/email-preview";
 import { PencilIcon, XIcon } from "@/components/icons";
 import { SampleRangeFields } from "@/components/sample-range-fields";
-import { STUDENT_INVITE_HINTS } from "@/lib/email-defaults";
+import { STUDENT_INVITE_HINTS, reducedInviteHint } from "@/lib/email-defaults";
 import type { EditableEmail } from "@/lib/email-templates";
 import {
   inviteStudents,
@@ -25,6 +25,109 @@ import type { KnownInvitee } from "@/lib/invitees";
 import { SAMPLE_WHEN, sampleBlockHtml } from "@/lib/sample-block";
 import { TrialSlotFields } from "@/components/trial-slot-fields";
 import { ActionButton } from "@/components/submit-button";
+
+function euro(cents: number) {
+  return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+}
+
+// Platz aus dem Foerdertopf vergeben (Lehrkraft fuer eigene Kurse, Admins fuer alle): kostenlos
+// oder mit Eigenanteil. Zeigt, was im Topf pro Monat noch frei ist (ohne Namen).
+function FundFields({
+  on,
+  onToggle,
+  kind,
+  onKind,
+  share,
+  onShare,
+  availableCents,
+  placeCents,
+}: {
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  kind: "free" | "reduced";
+  onKind: (kind: "free" | "reduced") => void;
+  share: string;
+  onShare: (value: string) => void;
+  availableCents: number;
+  placeCents?: number;
+}) {
+  const shareCents = Math.round(Number(share.replace(",", ".")) * 100);
+  const costCents = placeCents == null ? null : kind === "free" ? placeCents : placeCents - (shareCents || 0);
+  return (
+    <div className="space-y-2 border border-gold-400/40 bg-brand-50 p-3">
+      <label className="flex items-center gap-2 text-sm font-medium text-brand-900">
+        <input
+          type="checkbox"
+          name="fund"
+          checked={on}
+          onChange={(e) => onToggle(e.target.checked)}
+          className="h-4 w-4"
+        />
+        Platz aus dem Fördertopf vergeben
+      </label>
+      <p className="text-xs text-brand-600">
+        Im Fördertopf sind pro Monat noch <strong>{euro(availableCents)}</strong> frei
+        {placeCents != null && <>, ein Platz in diesem Kurs ist {euro(placeCents)} im Monat wert</>}. Nur nach
+        persönlicher Absprache, jeder Link ist einmal nutzbar.
+      </p>
+      {on && (
+        <div className="space-y-2 pl-6">
+          <label className="flex items-center gap-2 text-sm text-brand-800">
+            <input
+              type="radio"
+              name="fundKind"
+              value="free"
+              checked={kind === "free"}
+              onChange={() => onKind("free")}
+              className="h-4 w-4"
+            />
+            Kostenlos
+          </label>
+          <label className="flex flex-wrap items-center gap-2 text-sm text-brand-800">
+            <input
+              type="radio"
+              name="fundKind"
+              value="reduced"
+              checked={kind === "reduced"}
+              onChange={() => onKind("reduced")}
+              className="h-4 w-4"
+            />
+            Vergünstigt, Eigenanteil
+            <input
+              type="text"
+              inputMode="decimal"
+              name="fundShare"
+              value={share}
+              onChange={(e) => {
+                onShare(e.target.value);
+                onKind("reduced");
+              }}
+              placeholder="z. B. 10"
+              aria-label="Eigenanteil in Euro pro Monat"
+              className="w-20 border border-brand-300 bg-white px-2 py-1 text-sm"
+            />
+            € pro Monat und Teilnehmer
+          </label>
+          <label className="block text-sm text-brand-800">
+            Private Notiz (nur für dich und die Admins, z. B. Absprache)
+            <textarea
+              name="fundNote"
+              rows={2}
+              maxLength={500}
+              className="mt-1 w-full border border-brand-300 bg-white px-2 py-1 text-sm"
+            />
+          </label>
+          {costCents != null && costCents > 0 && (
+            <p className={`text-xs ${costCents > availableCents ? "text-red-700" : "text-brand-600"}`}>
+              Aus dem Topf: {euro(costCents)} pro Monat und Teilnehmer
+              {costCents > availableCents && " – mehr, als gerade frei ist. Vergeben geht trotzdem."}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // guestId: aus einer Probestunde uebernommen, die Einladung wird mit dem Gast verknuepft.
 type Entry = { name: string; email: string; guestId?: string };
@@ -85,6 +188,7 @@ export function StudentInviteForm({
   guestSources = [],
   initialEntries = [],
   initialGuestSourceId = "",
+  fund = null,
 }: {
   // Fester Kurs oder Auswahl aus mehreren Kursen (Seite "Schüler einladen").
   courseId?: string;
@@ -115,6 +219,9 @@ export function StudentInviteForm({
   initialEntries?: Entry[];
   // Probestunde, aus der die vorbelegten Gaeste stammen
   initialGuestSourceId?: string;
+  // Platz aus dem Foerdertopf vergeben: was im Topf pro Monat noch frei ist, Wert eines Platzes
+  // je Kurs (Cent) und ob die Option beim Oeffnen schon gewaehlt ist.
+  fund?: { availableCents: number; placeValues: Record<string, number>; initial: boolean } | null;
 }) {
   // Welcher Knopf gedrueckt wurde: nur der zeigt "Wird gesendet …" bzw. "Wird erstellt …".
   const [delivery, setDelivery] = useState<"mail" | "link">("mail");
@@ -124,6 +231,10 @@ export function StudentInviteForm({
   >(inviteStudents, null);
   const [entries, setEntries] = useState<Entry[]>(initialEntries);
   const [free, setFree] = useState(false);
+  // Platz aus dem Foerdertopf: kostenlos oder mit Eigenanteil (Euro pro Monat)
+  const [fundOn, setFundOn] = useState(Boolean(fund?.initial));
+  const [fundKind, setFundKind] = useState<"free" | "reduced">("free");
+  const [fundShare, setFundShare] = useState("");
   const [sampleRange, setSampleRange] = useState<string | null>(null);
   const [guestNote, setGuestNote] = useState<string | null>(null);
   const [guestSourceId, setGuestSourceId] = useState(initialGuestSourceId);
@@ -311,6 +422,9 @@ export function StudentInviteForm({
       setSampleRequest(false);
       setSampleRange(null);
       setFree(false);
+      setFundOn(Boolean(fund?.initial));
+      setFundKind("free");
+      setFundShare("");
       setGuestNote(null);
       setGuestSourceId("");
     }
@@ -346,7 +460,12 @@ export function StudentInviteForm({
         }
       : {}),
     von: senderName,
-    hinweis: free ? STUDENT_INVITE_HINTS.free : STUDENT_INVITE_HINTS.paid,
+    hinweis:
+      free || (fundOn && fundKind === "free")
+        ? STUDENT_INVITE_HINTS.free
+        : fundOn
+          ? reducedInviteHint(`${fundShare || "…"} €`)
+          : STUDENT_INVITE_HINTS.paid,
     tage: "14",
     ...(trialWhen ? { datum: trialWhen } : {}),
     dauer: existingTrial ? "" : trialDuration,
@@ -685,7 +804,23 @@ export function StudentInviteForm({
           )}
         </div>
 
-        {allowFree && !trial && (
+        {fund && !trial && (
+          <FundFields
+            on={fundOn}
+            onToggle={(on) => {
+              setFundOn(on);
+              if (on) setFree(false);
+            }}
+            kind={fundKind}
+            onKind={setFundKind}
+            share={fundShare}
+            onShare={setFundShare}
+            availableCents={fund.availableCents}
+            placeCents={activeCourse ? fund.placeValues[activeCourse] : undefined}
+          />
+        )}
+
+        {allowFree && !trial && !fundOn && (
           <label className="flex items-center gap-2 text-sm text-brand-800">
             <input
               type="checkbox"

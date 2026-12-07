@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { accessQuery, canAccessCourse } from "@/lib/course-access";
 import { getCourseCapacity } from "@/lib/course-capacity";
 import { findFamilySubscription, loadFamilyTiers } from "@/lib/family-pricing";
+import { placeValueCents, sadaqaProductId } from "@/lib/fund";
 import { enrollPathForInvitation, findValidInvitation } from "@/lib/invitations";
 import { prisma } from "@/lib/prisma";
 import { EnrollWizard } from "./enroll-wizard";
@@ -30,6 +31,11 @@ export default async function EnrollPage({
   const token = typeof einladung === "string" ? einladung : null;
   const invitation = token ? await findValidInvitation(token) : null;
   const freeInvitation = invitation && invitation.courseId === course.id && invitation.freeEnrollment ? token : null;
+  // Vergünstigter Platz aus dem Foerdertopf (Eigenanteil statt Kurspreis)
+  const reduced =
+    token && invitation && invitation.courseId === course.id && !invitation.freeEnrollment && invitation.fundGrant
+      ? { token, ownShareCents: invitation.fundGrant.ownShareCents }
+      : null;
 
   // Zurueck zur Kursseite: bei versteckten Kursen ueber den geheimen Link.
   const coursePath = course.isHidden ? `/zugang/${course.accessCode}` : `/courses/${slug}`;
@@ -51,7 +57,7 @@ export default async function EnrollPage({
   });
 
   // Kinderkurs mit Familienpreis: Staffel aus Stripe und schon belegte Plaetze im Familien-Abo.
-  const familyPriceId = course.familyPricing && !freeInvitation ? course.stripePriceId : null;
+  const familyPriceId = course.familyPricing && !freeInvitation && !reduced ? course.stripePriceId : null;
   const [familyTiers, familySub] = familyPriceId
     ? await Promise.all([loadFamilyTiers(familyPriceId), findFamilySubscription(user.id, familyPriceId)])
     : [null, null];
@@ -78,6 +84,10 @@ export default async function EnrollPage({
       }))}
       freePlaces={capacity.free}
       freeInvitationToken={freeInvitation}
+      reduced={reduced}
+      sadaqaPlaceCents={
+        !freeInvitation && !reduced && sadaqaProductId() && course.stripePriceId ? placeValueCents(course) : null
+      }
     />
   );
 }

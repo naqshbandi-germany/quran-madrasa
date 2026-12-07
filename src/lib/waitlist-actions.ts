@@ -13,6 +13,7 @@ import { callName, fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import { buildEmail } from "@/lib/email-templates";
+import { courseItem } from "@/lib/fund";
 import { getStripe } from "@/lib/stripe";
 import { retrieveSubscriptionIfPresent } from "@/lib/stripe-subscription";
 import { enrolledEmails } from "@/lib/waitlist-cleanup";
@@ -199,7 +200,8 @@ export async function removeParticipantFromCourse(enrollmentId: string): Promise
       if (!sub) {
         subscriptionInOtherAccount = true;
       } else {
-        const item = sub.items.data[0];
+        // Kursposition (nicht die Position mit Sadaqa-Plaetzen)
+        const item = courseItem(sub);
         const remaining = (sub.metadata.participantIds ?? "")
           .split(",")
           .map((id) => id.trim())

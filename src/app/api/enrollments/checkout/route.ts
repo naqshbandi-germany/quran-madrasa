@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
 import { findFamilySubscription } from "@/lib/family-pricing";
+import { isSadaqaItem, MAX_SADAQA_PLACES, sadaqaPriceData } from "@/lib/fund";
 import { findValidInvitation } from "@/lib/invitations";
 import { sendEnrollmentConfirmation } from "@/lib/notification-email";
 import { recordEnrollments } from "@/lib/notifications";
@@ -85,7 +86,12 @@ export async function POST(request: Request) {
   const invitation = invitationToken ? await findValidInvitation(invitationToken) : null;
   const freeInvitation =
     invitation && course && invitation.courseId === course.id && invitation.freeEnrollment ? invitation : null;
-  if (invitationToken && !freeInvitation) {
+  // Vergünstigter Platz aus dem Foerdertopf: eigenes Abo zum Eigenanteil (nicht im Familien-Abo).
+  const grantInvitation =
+    invitation && course && invitation.courseId === course.id && !invitation.freeEnrollment && invitation.fundGrant
+      ? { ...invitation, fundGrant: invitation.fundGrant }
+      : null;
+  if (invitationToken && !freeInvitation && !grantInvitation) {
     return NextResponse.json(
       { error: "Die Einladung ist nicht mehr gültig (abgelaufen oder schon benutzt)." },
       { status: 400 },
@@ -137,14 +143,24 @@ export async function POST(request: Request) {
   // Familienpreis: Die Anmeldeseite hat den Preis mit der bisherigen Platzzahl im Familien-Abo
   // angezeigt. Hat sich die Zahl inzwischen geaendert, erst neu laden (kein unerwarteter Preis).
   const familySub =
-    course.familyPricing && course.stripePriceId && !freeInvitation
+    course.familyPricing && course.stripePriceId && !freeInvitation && !grantInvitation
       ? await findFamilySubscription(user.id, course.stripePriceId)
       : null;
-  if (course.familyPricing && !freeInvitation && (familySub?.places ?? 0) !== Number(body?.familyPlaces ?? 0)) {
+  if (course.familyPricing && !freeInvitation && !grantInvitation && (familySub?.places ?? 0) !== Number(body?.familyPlaces ?? 0)) {
     return NextResponse.json(
       { error: "Dein Familien-Abo hat sich gerade geändert. Bitte lade die Seite neu, damit du den aktuellen Preis siehst." },
       { status: 409 },
     );
+  }
+
+  // Sadaqa-Plaetze (anonym verschenkt, monatlich im selben Abo): nur bei normaler Anmeldung.
+  const sadaqaPlaces =
+    freeInvitation || grantInvitation
+      ? 0
+      : Math.min(MAX_SADAQA_PLACES, Math.max(0, Math.floor(Number(body?.sadaqaPlaces ?? 0)) || 0));
+  const sadaqaData = sadaqaPlaces > 0 ? sadaqaPriceData(course) : null;
+  if (sadaqaPlaces > 0 && !sadaqaData) {
+    return NextResponse.json({ error: "Sadaqa-Plätze sind gerade nicht verfügbar. Bitte ohne Sadaqa-Platz anmelden." }, { status: 400 });
   }
 
   // Neue Teilnehmer pruefen. "Ich selbst" nimmt Name und E-Mail immer aus dem Konto.
@@ -206,14 +222,19 @@ export async function POST(request: Request) {
     if (claimed.count === 0) {
       return NextResponse.json({ error: "Diese Einladung wurde schon benutzt." }, { status: 400 });
     }
+    // Kostenloser Platz aus dem Foerdertopf: Einschreibungen mit dem Platz verknuepfen.
+    const fundGrantId = freeInvitation.fundGrant?.id ?? null;
     const enrollments = await prisma.$transaction(
       participantIds.map((participantId) =>
         prisma.enrollment.create({
-          data: { userId: user.id, participantId, courseId: course.id },
+          data: { userId: user.id, participantId, courseId: course.id, fundGrantId },
           select: { id: true },
         }),
       ),
     );
+    if (fundGrantId) {
+      await prisma.fundGrant.update({ where: { id: fundGrantId }, data: { redeemedAt: new Date() } });
+    }
     // Wer jetzt eingeschrieben ist, steht nicht mehr zusaetzlich auf der Warteliste.
     await removeEnrolledFromWaitlist(course.id);
     revalidatePath("/courses/[slug]", "page");
@@ -232,11 +253,17 @@ export async function POST(request: Request) {
   const stripePriceId = course.stripePriceId!;
 
   if (familySub) {
+    // Sadaqa-Plaetze: vorhandene Sadaqa-Position erhoehen oder neu anlegen.
+    const sadaqaItem = familySub.remote.items.data.find(isSadaqaItem);
+    const sadaqaUpdate =
+      sadaqaPlaces > 0 && sadaqaData
+        ? [sadaqaItem ? { id: sadaqaItem.id, quantity: (sadaqaItem.quantity ?? 0) + sadaqaPlaces } : { price_data: sadaqaData, quantity: sadaqaPlaces }]
+        : [];
     try {
       // Plaetze dazubuchen: Stripe rechnet die Staffel neu und stellt den Unterschied fuer den
       // Rest des Monats sofort anteilig in Rechnung (mit einer Anmeldegebuehr, falls vorhanden).
       await getStripe().subscriptions.update(familySub.remote.id, {
-        items: [{ id: familySub.item.id, quantity: familySub.places + participantIds.length }],
+        items: [{ id: familySub.item.id, quantity: familySub.places + participantIds.length }, ...sadaqaUpdate],
         proration_behavior: "always_invoice",
         // Schlaegt die sofortige Zahlung fehl (Karte abgelehnt, Bestaetigung noetig), lehnt Stripe
         // die Aenderung ab: Das Abo bleibt wie es war, und es wird niemand eingeschrieben.
@@ -296,17 +323,33 @@ export async function POST(request: Request) {
       // Hoechstens 10 IDs (je 25 Zeichen) und damit unter dem Stripe-Limit von 500 Zeichen.
       participantIds: participantIds.join(","),
       // Familien-Abo: spaeter koennen Plaetze in weiteren Familienpreis-Kursen dazukommen.
-      ...(course.familyPricing ? { family: "1" } : {}),
+      ...(course.familyPricing && !grantInvitation ? { family: "1" } : {}),
+      // Vergünstigter Platz aus dem Foerdertopf (siehe subscription-sync.ts)
+      ...(grantInvitation ? { fundGrantId: grantInvitation.fundGrant.id } : {}),
     };
 
     // Eingebetteter Checkout: Stripe zeigt das Zahlungsformular auf unserer Anmeldeseite
     // (siehe enroll-wizard.tsx). Nach der Zahlung leitet Stripe auf return_url weiter.
     // Ohne NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY (z. B. in Preview) wie bisher zur Stripe-Seite.
     const embedded = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
+    // Vergünstigter Platz: Kursprodukt zum Eigenanteil, ohne Anmeldegebuehr.
+    const coursePosition = grantInvitation
+      ? {
+          price_data: {
+            currency: course.currency,
+            product: await coursePriceProduct(stripe, stripePriceId),
+            unit_amount: grantInvitation.fundGrant.ownShareCents,
+            recurring: { interval: "month" as const },
+          },
+          quantity: participantIds.length,
+        }
+      : { price: stripePriceId, quantity: participantIds.length };
     const lineItems = [
-      { price: stripePriceId, quantity: participantIds.length },
+      coursePosition,
       // Optional: einmalige Anmeldegebuehr pro Teilnehmer, faellig mit der ersten Rechnung.
-      ...(course.signupFeePriceId ? [{ price: course.signupFeePriceId, quantity: participantIds.length }] : []),
+      ...(course.signupFeePriceId && !grantInvitation ? [{ price: course.signupFeePriceId, quantity: participantIds.length }] : []),
+      // Sadaqa-Plaetze als zweite Position im selben Abo
+      ...(sadaqaData ? [{ price_data: sadaqaData, quantity: sadaqaPlaces }] : []),
     ];
     const successUrl = `${appUrl}/dashboard?checkout=success`;
 
@@ -341,4 +384,10 @@ export async function POST(request: Request) {
     const message = err instanceof Stripe.errors.StripeError ? err.message : "Unbekannter Fehler.";
     return NextResponse.json({ error: `Stripe-Fehler: ${message}` }, { status: 500 });
   }
+}
+
+// Produkt des Kurspreises (fuer einen vergünstigten Preis zum selben Produkt).
+async function coursePriceProduct(stripe: Stripe, priceId: string) {
+  const price = await stripe.prices.retrieve(priceId);
+  return typeof price.product === "string" ? price.product : price.product.id;
 }

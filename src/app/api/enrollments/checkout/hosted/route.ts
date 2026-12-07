@@ -32,9 +32,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Diese Zahlung ist abgelaufen. Bitte starte die Anmeldung neu." }, { status: 409 });
     }
     const course = await prisma.course.findUnique({ where: { id: metadata.courseId ?? "" } });
-    const lineItems = (embedded.line_items?.data ?? []).flatMap((item) =>
-      item.price ? [{ price: item.price.id, quantity: item.quantity ?? 1 }] : [],
-    );
+    // Positionen mit Betrag aus dem Code (Sadaqa-Platz, vergünstigter Platz) haben einen inaktiven
+    // Einmal-Preis; der laesst sich nicht wiederverwenden, also mit denselben Angaben neu anlegen.
+    const lineItems = (embedded.line_items?.data ?? []).flatMap((item): Stripe.Checkout.SessionCreateParams.LineItem[] => {
+      const price = item.price;
+      if (!price) return [];
+      const quantity = item.quantity ?? 1;
+      if (price.active || !price.recurring || price.unit_amount == null) return [{ price: price.id, quantity }];
+      const product = typeof price.product === "string" ? price.product : price.product.id;
+      return [
+        {
+          price_data: {
+            currency: price.currency,
+            product,
+            unit_amount: price.unit_amount,
+            recurring: { interval: price.recurring.interval, interval_count: price.recurring.interval_count },
+          },
+          quantity,
+        },
+      ];
+    });
     const customer = typeof embedded.customer === "string" ? embedded.customer : embedded.customer?.id;
     if (!course || !customer || lineItems.length === 0) {
       return NextResponse.json({ error: "Zahlung nicht gefunden." }, { status: 404 });

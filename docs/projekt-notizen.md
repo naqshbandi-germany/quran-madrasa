@@ -98,6 +98,21 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Vor dem Livegang: Live-Test mit eigener Karte (mehrere Szenarien, danach kündigen/erstatten).
   Im Stripe-Kundenportal darf die Menge nicht änderbar sein.
 
+## Fördermodell (Branch `feature/foerdermodell`, baut auf Familienpreis auf, noch nicht gemergt)
+
+- Ziel: Für Familien mit wenig Geld gibt es immer einen Weg zur Teilnahme. Code in `src/lib/fund.ts`.
+- **Sadaqa-Platz:** Bei der Anmeldung (Schritt „Prüfen“) 0–3 Plätze anonym verschenken. Zweite Position im
+  selben Abo (Betrag = Kurspreis eines Platzes), endet mit der Kündigung. Stripe-Produkt ohne festen Preis.
+- **Fördermitgliedschaft:** `/foerdern`, ohne Konto, feste Stufen plus freier Betrag. Verwalten per
+  persönlichem Link aus der Mail (neu anforderbar), weiter ins Stripe-Kundenportal.
+- **Fördertopf:** `/admin/foerdertopf` (nur Admins): Zusagen und vergebene Plätze pro Monat, Eingänge aus
+  bezahlten Rechnungen (Webhook `invoice.paid`), geschätzter Verbrauch. Sadaqa-Geber erscheinen nur als Zahl.
+- **Platz vergeben:** „Schüler einladen“ → „Platz aus dem Fördertopf“ (Lehrkraft für eigene Kurse, Admins
+  für alle): kostenlos (`freeEnrollment`) oder mit Eigenanteil (eigenes Abo zum Eigenanteil). Link einmal nutzbar.
+- Variablen (öffentlich, nicht geheim): `STRIPE_SADAQA_PRODUCT_ID`, `STRIPE_SUPPORT_PRODUCT_ID`. Ohne sie
+  erscheinen Sadaqa-Kasten und Förderformular nicht.
+- Offen: Satzung (Begriff „Fördermitglied“), Gemeinnützigkeit und Zuwendungsbestätigungen (Steuerberater).
+
 ## Offene Punkte
 
 - Zoom-Scopes prüfen (siehe oben), danach Verschieben einer Sitzung erneut testen.

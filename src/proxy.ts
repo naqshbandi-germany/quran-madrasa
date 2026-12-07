@@ -49,6 +49,7 @@ const OPEN_PREFIXES = [
   "/datenschutz",
   "/bildnachweis",
   "/lehrer",
+  "/foerdern",
 ];
 
 function startsWithAny(pathname: string, prefixes: string[]) {
