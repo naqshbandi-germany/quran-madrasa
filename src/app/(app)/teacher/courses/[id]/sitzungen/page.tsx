@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { RemoveForm } from "../remove-form";
+import { SessionCancelButton } from "@/components/session-cancel-button";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { DateTimeField } from "@/components/date-time-fields";
@@ -9,14 +10,18 @@ import { SeriesForm } from "@/components/series-form";
 import { SingleSessionForm } from "@/components/session-forms";
 import { StickyOnScroll } from "@/components/sticky-on-scroll";
 import { TimeZoneNotice, TimeZoneToggle } from "@/components/time-zone-notice";
+import { getAppUrl } from "@/lib/app-url";
 import { isZoomProvider } from "@/lib/classroom";
+import { editableEmail, type EditableEmail } from "@/lib/email-templates";
+import { groupRecipients } from "@/lib/enrollment-recipients";
 import { requireManagedCourse } from "@/lib/course-manage";
 import { prisma } from "@/lib/prisma";
 import { formatGermanDateTime, formatZonedDateTime, toZonedInputValue } from "@/lib/schedule-time";
 import { convertSeriesZone, dateKey, formatSeriesPeriod, formatSeriesTimes, seriesOccurrences } from "@/lib/series";
 import { endSeries, startCourse } from "@/lib/series-actions";
-import { cancelClassSession, deleteClassSession, updateClassSession } from "@/lib/teacher-actions";
+import { deleteClassSession, updateClassSession } from "@/lib/teacher-actions";
 import { teacherTimeZone, timeZoneLabel } from "@/lib/time-zones";
+import { formatRating } from "@/lib/session-feedback";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { JumpToButton } from "@/components/jump-to-button";
 import { SubmitButton } from "@/components/submit-button";
@@ -43,6 +48,8 @@ type SessionData = {
   isException: boolean;
   cancelledAt: Date | null;
   _count: { evaluations: number };
+  // Feedback der Teilnehmer (nur Stunden mit mindestens einer Antwort)
+  feedback?: { count: number; content: number | null; tech: number | null };
 };
 
 // Aendert sich ein Wert, wird die Zeile neu aufgebaut und das Bearbeiten-Formular klappt zu.
@@ -82,20 +89,42 @@ function SessionSummary({ s, courseId, isUpcoming, timeZone }: { s: SessionData;
           </span>
         )}
       </p>
+      {s.feedback && (
+        <p className="mt-1">
+          <Link href={`/teacher/courses/${courseId}/sitzungen/${s.id}#feedback`} className="text-azure-800 underline">
+            Feedback: Inhalt <span className="text-amber-500">★</span> {formatRating(s.feedback.content)} · Technik{" "}
+            <span className="text-amber-500">★</span> {formatRating(s.feedback.tech)} ({s.feedback.count}{" "}
+            {s.feedback.count === 1 ? "Antwort" : "Antworten"})
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
+
+// Angaben fuer das Absage-Fenster (Mail-Vorschau und Zahl der Empfaenger)
+type CancelData = {
+  editable: EditableEmail;
+  values: Record<string, string>;
+  recipientCount: number;
+  recipientLabel?: string;
+};
 
 function SessionRow({
   classSession: s,
   courseId,
   isUpcoming,
+  running = false,
   timeZone,
+  cancel,
 }: {
   classSession: SessionData;
   courseId: string;
   isUpcoming: boolean;
+  // Stunde hat begonnen und ist noch nicht vorbei: absagen ist noch moeglich.
+  running?: boolean;
   timeZone: string;
+  cancel: CancelData;
 }) {
   // Abgesagte Stunde: durchgestrichen, ohne Bearbeiten. Einzeltermine lassen sich ganz entfernen.
   if (s.cancelledAt) {
@@ -122,12 +151,14 @@ function SessionRow({
     <EditableRow
       summary={<SessionSummary s={s} courseId={courseId} isUpcoming={isUpcoming} timeZone={timeZone} />}
       removeAction={
-        isUpcoming ? (
-          <RemoveForm
-            action={cancelClassSession}
-            fields={{ sessionId: s.id }}
-            label="Absagen"
-            message="Diese Stunde absagen? Die Teilnehmer bekommen eine E-Mail, das Zoom-Meeting wird gelöscht."
+        isUpcoming || running ? (
+          <SessionCancelButton
+            sessionId={s.id}
+            running={running}
+            editable={cancel.editable}
+            values={{ ...cancel.values, stunde: s.title, datum: `${formatGermanDateTime(s.startsAt, "full")} Uhr (deutsche Zeit)` }}
+            recipientCount={cancel.recipientCount}
+            recipientLabel={cancel.recipientLabel}
           />
         ) : (
           <RemoveForm
@@ -191,7 +222,7 @@ export default async function CourseSessionsPage({
   const { session, course } = await requireManagedCourse(id);
   const { timeZone: viewTimeZone, ownTimeZone, showingOwn } = await resolveViewTimeZone(session.user.id);
 
-  const [sessions, seriesList, teacher, unheardReading, unheardInvited] = await Promise.all([
+  const [rawSessions, seriesList, teacher, unheardReading, unheardInvited, feedbackStats, enrollments, cancelEmail] = await Promise.all([
     prisma.classSession.findMany({
       where: { courseId: id },
       orderBy: { startsAt: "asc" },
@@ -202,14 +233,48 @@ export default async function CourseSessionsPage({
     prisma.readingSample.count({ where: { courseId: id, listenedAt: null } }),
     // Hoerproben zu Einladungen (noch nicht angemeldet)
     prisma.trialSample.count({ where: { invitation: { courseId: id }, listenedAt: null } }),
+    prisma.sessionFeedback.groupBy({
+      by: ["sessionId"],
+      where: { session: { courseId: id }, answeredAt: { not: null } },
+      _count: { _all: true },
+      _avg: { contentRating: true, techRating: true },
+    }),
+    prisma.enrollment.findMany({
+      where: { courseId: id },
+      select: {
+        user: { select: { name: true, muslimName: true, email: true } },
+        participant: { select: { name: true, muslimName: true, email: true } },
+      },
+    }),
+    editableEmail("session_cancelled", session.user.id),
   ]);
+  // Absage-Mail: eine pro Adresse (Geschwister ueber denselben Elternteil zusammen)
+  const recipients = groupRecipients(enrollments);
+  const cancel: CancelData = {
+    editable: cancelEmail,
+    values: { name: recipients[0]?.greetingName ?? "", kurs: course.title, link: `${getAppUrl()}/dashboard` },
+    recipientCount: recipients.length,
+    recipientLabel:
+      recipients.length > 1 ? `${recipients[0].greetingName} und ${recipients.length - 1} weitere` : recipients[0]?.greetingName,
+  };
+  const feedbackBySession = new Map(
+    feedbackStats.map((f) => [
+      f.sessionId,
+      { count: f._count._all, content: f._avg.contentRating, tech: f._avg.techRating },
+    ]),
+  );
+  const sessions = rawSessions.map((s) => ({ ...s, feedback: feedbackBySession.get(s.id) }));
   const unheardSamples = unheardReading + unheardInvited;
   // Serien gelten in der Ortszeit der Lehrkraft des Kurses.
   const courseTimeZone = teacherTimeZone(teacher ?? { timeZone: null });
 
   const now = new Date();
   const upcomingSessions = sessions.filter((s) => s.startsAt >= now);
-  const pastSessions = sessions.filter((s) => s.startsAt < now).reverse();
+  // Laufende Stunden stehen oben bei den kommenden, damit man sie kurzfristig absagen kann.
+  const isRunning = (s: SessionData) =>
+    !s.cancelledAt && s.startsAt < now && s.startsAt.getTime() + s.durationMin * 60_000 > now.getTime();
+  const runningSessions = sessions.filter(isRunning);
+  const pastSessions = sessions.filter((s) => s.startsAt < now && !isRunning(s)).reverse();
   const upcomingBySeries = new Map<string, number>();
   for (const s of upcomingSessions) {
     if (s.seriesId && !s.cancelledAt) upcomingBySeries.set(s.seriesId, (upcomingBySeries.get(s.seriesId) ?? 0) + 1);
@@ -395,14 +460,39 @@ export default async function CourseSessionsPage({
             Leseproben{unheardSamples > 0 ? ` (${unheardSamples} neu)` : ""}
           </Link>
         </div>
-        {upcomingSessions.length === 0 && (
+        {runningSessions.length > 0 && (
+          <p className="text-xs font-semibold uppercase tracking-wider text-red-700">Läuft gerade</p>
+        )}
+        {runningSessions.length > 0 && (
+          <ul className="space-y-2" aria-label="Läuft gerade">
+            {runningSessions.map((s) => (
+              <SessionRow
+                key={sessionKey(s)}
+                classSession={s}
+                courseId={course.id}
+                isUpcoming={false}
+                running
+                timeZone={viewTimeZone}
+                cancel={cancel}
+              />
+            ))}
+          </ul>
+        )}
+        {upcomingSessions.length === 0 && runningSessions.length === 0 && (
           <p className="text-sm text-brand-600">
             {started ? "Keine kommenden Stunden." : "Noch keine Stunden: Sie entstehen beim Start des Kurses."}
           </p>
         )}
         <ul className="space-y-2">
           {upcomingSessions.map((s) => (
-            <SessionRow key={sessionKey(s)} classSession={s} courseId={course.id} isUpcoming timeZone={viewTimeZone} />
+            <SessionRow
+              key={sessionKey(s)}
+              classSession={s}
+              courseId={course.id}
+              isUpcoming
+              timeZone={viewTimeZone}
+              cancel={cancel}
+            />
           ))}
         </ul>
         {pastSessions.length > 0 && (
@@ -418,6 +508,7 @@ export default async function CourseSessionsPage({
                   courseId={course.id}
                   isUpcoming={false}
                   timeZone={viewTimeZone}
+                  cancel={cancel}
                 />
               ))}
             </ul>

@@ -244,6 +244,35 @@ export const EMAIL_TEMPLATES = {
       footer: ENROLLED_FOOTER,
     },
   },
+  session_feedback: {
+    label: "Bitte um Feedback zur Stunde",
+    group: "Kurs und Termine",
+    description:
+      "Automatisch etwa 30 Minuten nach dem Ende einer Stunde an die Teilnehmer, höchstens einmal pro Woche. Nicht an Teilnehmer, die als abwesend eingetragen sind.",
+    placeholders: [
+      NAME,
+      KURS,
+      STUNDE,
+      DATUM,
+      LEHRER,
+      { key: "teilnehmer", label: "Name des Teilnehmers, um dessen Feedback es geht", example: "Ali" },
+      { key: "link", label: "Persönlicher Link zum Feedback (Ziel des Buttons)", example: "https://www.islamunterfreunden.de/rueckmeldung/abc123" },
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: 'Wie war die Stunde? "{{kurs}}"',
+      body: [
+        GREETING,
+        "wie war die Stunde **{{stunde}}** im Kurs **{{kurs}}** am {{datum}}?",
+        "Mit deinem Feedback hilfst du {{lehrer}}, den Unterricht weiter zu verbessern. Zwei Klicks auf die Sterne reichen schon, mehr Fragen beantwortest du nur, wenn du möchtest. Ein Konto brauchst du dafür nicht.",
+        "{{button}}",
+        "Die Lehrkraft sieht deine Antworten ohne deinen Namen. Der Link gilt eine Woche.",
+      ].join("\n\n"),
+      buttonLabel: "Feedback geben",
+      footer: ENROLLED_FOOTER,
+    },
+  },
   teacher_reminder_1h: {
     label: "Erinnerung an die Lehrkraft",
     group: "Kurs und Termine",
@@ -521,7 +550,7 @@ export const EMAIL_TEMPLATES = {
       subject: "{{titel}}",
       body: [GREETING, "{{details}}", "{{button}}"].join("\n\n"),
       buttonLabel: "Ansehen",
-      footer: "Diese E-Mail wurde automatisch verschickt. Welche Ereignisse du per E-Mail bekommst, stellst du hier ein: {{einstellungen}}",
+      footer: "Diese E-Mail wurde automatisch verschickt.",
     },
   },
   trial_invite: {

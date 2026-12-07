@@ -1,7 +1,10 @@
 import Link from "next/link";
 
 import { auth } from "@/auth";
+import { EmailSettingsForm } from "@/components/email-settings-form";
 import { TimeZoneForm } from "@/components/time-zone-form";
+import { ownEmailSettings } from "@/lib/email-optout";
+import { notificationsBasePath } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { teacherTimeZone } from "@/lib/time-zones";
 
@@ -11,7 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function TeacherProfilePage() {
   const session = await auth();
   if (!session) return null;
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { timeZone: true } });
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { timeZone: true, email: true } });
+  const emailSettings = user ? await ownEmailSettings(user.email, "teacher") : null;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -26,6 +30,21 @@ export default async function TeacherProfilePage() {
         </p>
         <TimeZoneForm timeZone={teacherTimeZone(user)} />
       </section>
+
+      {emailSettings && (
+        <section id="emails" className="space-y-3 border border-gold-400/40 bg-white p-5">
+          <h2 className="font-semibold text-azure-800">E-Mail-Benachrichtigungen</h2>
+          <p className="text-sm text-brand-600">
+            Welche automatischen Mails du an {user?.email} bekommst. Bei welchen Ereignissen in deinen Kursen (z. B.
+            neue Anmeldung, Hörprobe) du eine Mail bekommst, stellst du unter{" "}
+            <Link href={`${notificationsBasePath(session.user.role)}/einstellungen`} className="font-medium underline">
+              Benachrichtigungen › E-Mail-Einstellungen
+            </Link>{" "}
+            ein.
+          </p>
+          <EmailSettingsForm token={emailSettings.token} groups={emailSettings.groups} wanted={emailSettings.wanted} />
+        </section>
+      )}
 
       <p className="text-sm text-brand-600">
         Name, muslimischen Namen und Passwort änderst du unter{" "}

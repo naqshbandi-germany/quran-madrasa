@@ -22,6 +22,7 @@ import { accessQuery, canAccessCourse } from "@/lib/course-access";
 import { getCourseCapacity } from "@/lib/course-capacity";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
+import { removeEnrolledFromWaitlist } from "@/lib/waitlist-cleanup";
 import { ensureStripeCustomer } from "@/lib/stripe-customer";
 
 const RELATIONS: ParticipantRelationValue[] = ["SELF", "CHILD", "OTHER"];
@@ -213,6 +214,8 @@ export async function POST(request: Request) {
         }),
       ),
     );
+    // Wer jetzt eingeschrieben ist, steht nicht mehr zusaetzlich auf der Warteliste.
+    await removeEnrolledFromWaitlist(course.id);
     revalidatePath("/courses/[slug]", "page");
     revalidatePath("/");
     await adoptTrialSamplesSafely(course.id, participantIds, freeInvitation.id);

@@ -11,6 +11,9 @@ import { isPlaceholderEmail } from "@/lib/teacher-admin";
 export const metadata = { title: "Lehrer" };
 export const dynamic = "force-dynamic";
 
+// In der Liste nur die ersten Kurse (Kurztitel), dahinter die Gesamtzahl.
+const SHOWN_COURSES = 2;
+
 const dateFormat = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" });
 
 // Lehrkraefte als Liste wie bei den Schuelern: Name, E-Mail, Kurse, seit wann. Die Angaben
@@ -93,15 +96,24 @@ export default async function AdminTeachersPage() {
                       {teacher.taughtCourses.length === 0 ? (
                         <span className="text-brand-600">keine</span>
                       ) : (
-                        teacher.taughtCourses.map((course) => (
-                          <Link
-                            key={course.id}
-                            href={`/teacher/courses/${course.id}`}
-                            className="block text-brand-700 underline"
-                          >
-                            {course.title}
-                          </Link>
-                        ))
+                        <>
+                          <span className="line-clamp-1" title={teacher.taughtCourses.map((c) => c.title).join(", ")}>
+                            {teacher.taughtCourses.slice(0, SHOWN_COURSES).map((course, i) => (
+                              <span key={course.id}>
+                                {i > 0 && ", "}
+                                <Link href={`/teacher/courses/${course.id}`} className="text-brand-700 underline">
+                                  {course.title.split(" – ")[0]}
+                                </Link>
+                              </span>
+                            ))}
+                            {teacher.taughtCourses.length > SHOWN_COURSES && " …"}
+                          </span>
+                          {teacher.taughtCourses.length > SHOWN_COURSES && (
+                            <span className="block text-xs text-brand-600">
+                              insgesamt {teacher.taughtCourses.length} Kurse
+                            </span>
+                          )}
+                        </>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-brand-600">{dateFormat.format(teacher.createdAt)}</td>

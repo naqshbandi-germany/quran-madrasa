@@ -70,6 +70,18 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - **Lehrer-Kontowechsel:** E-Mail-Adresse im Lehrerprofil ändern + „Einladung erneut senden“ statt
   Konto löschen, dann bleiben Kurse, Profil, Mediathek und Verlauf erhalten.
 - **Kursstufen:** Kurs steigt als Ganzes auf (behält Schüler, neue Anmeldephase).
+- **Feedback zur Stunde:** Etwa 30 Min. nach Ende einer `ClassSession` per Mail an die Teilnehmer
+  (nicht an als abwesend Eingetragene, höchstens einmal pro Woche), persönlicher Link ohne Konto,
+  eine Woche gültig. Zwei Sterne (Inhalt/Technik), Details optional, jede Antwort wird sofort
+  gespeichert. Lehrkraft sieht Antworten ohne Namen, Admins mit Namen. Fragen in
+  `src/lib/session-feedback.ts`; Mails und Webseite bewusst nicht Teil dieses Bogens.
+- **E-Mail-Einstellungen:** Abbestellbar sind nur die Erinnerungen (24 h, 1 h, Beginn; als Gruppe
+  oder einzeln), die Bitte um Feedback, die Erinnerung an die Lehrkraft und die Benachrichtigungen an
+  Lehrkräfte/Admins (pro Ereignis). Konto-, Zahlungs-, Einladungs- und Probestunden-Mails, Kursänderungen
+  (verschoben, abgesagt) und Nachrichten der Lehrkraft kommen immer. Gespeichert pro E-Mail-Adresse
+  (`EmailSettings`, auch für Teilnehmer ohne Konto), Liste in `src/lib/email-optout-types.ts`. Der
+  Abmelde-Hinweis wird vom Code angehängt (nicht im bearbeitbaren Text), dazu `List-Unsubscribe`.
+  Persönlicher Link `/email-einstellungen/<token>` ohne Login, läuft nicht ab; abgemeldet wird erst per Knopf.
 - **Konten erst ab 18:** Bei Kindern meldet ein Elternteil an.
 
 ## Familienpreis (Branch `feature/familienpreis`, noch nicht gemergt)

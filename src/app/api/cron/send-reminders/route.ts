@@ -4,6 +4,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { groupRecipients } from "@/lib/enrollment-recipients";
 import { callName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
+import { unsubscribeLinks } from "@/lib/email-optout";
 import { emailRenderer } from "@/lib/email-templates";
 import { deleteExpiredSamples } from "@/lib/reading-samples";
 import {
@@ -13,6 +14,13 @@ import {
   type ReminderKind,
 } from "@/lib/reminder-email";
 import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import {
+  deleteExpiredFeedbackRecordings,
+  feedbackPath,
+  feedbackToken,
+  findSessionsDueForFeedback,
+  prepareFeedbackRequests,
+} from "@/lib/session-feedback";
 import { sendTrialReminders } from "@/lib/trial-lessons";
 import { deleteExpiredTrialSamples } from "@/lib/trial-samples";
 
@@ -62,7 +70,8 @@ async function sendRemindersFor(
   field: ReminderField,
 ) {
   const appUrl = getAppUrl();
-  const render = await emailRenderer(REMINDER_TEMPLATES[kind]);
+  const templateKey = REMINDER_TEMPLATES[kind];
+  const render = await emailRenderer(templateKey);
   // Eine Stunde vorher bekommt auch die Lehrkraft eine Erinnerung mit dem Meeting-Link.
   const renderTeacher = kind === "1h" ? await emailRenderer("teacher_reminder_1h") : null;
   let emailCount = 0;
@@ -73,18 +82,26 @@ async function sendRemindersFor(
     if (renderTeacher && classSession.joinUrl) {
       const teacher = classSession.course.teacher;
       try {
-        await deliverEmail({
-          from: EMAIL_FROM,
-          to: teacher.email,
-          ...renderTeacher({
-            name: callName(teacher),
-            kurs: classSession.course.title,
-            datum: formatReminderDate(classSession.startsAt),
-            teilnehmer: String(classSession.course.enrollments.length),
-            link: classSession.joinUrl,
-          }),
-        });
-        emailCount++;
+        // null: Die Lehrkraft hat die Erinnerung abbestellt.
+        const links = await unsubscribeLinks(teacher.email, "teacher_reminder_1h");
+        if (links !== null) {
+          await deliverEmail({
+            from: EMAIL_FROM,
+            to: teacher.email,
+            headers: links?.headers,
+            ...renderTeacher(
+              {
+                name: callName(teacher),
+                kurs: classSession.course.title,
+                datum: formatReminderDate(classSession.startsAt),
+                teilnehmer: String(classSession.course.enrollments.length),
+                link: classSession.joinUrl,
+              },
+              links,
+            ),
+          });
+          emailCount++;
+        }
       } catch (err) {
         console.error(`Erinnerung an die Lehrkraft (${teacher.email}) fehlgeschlagen:`, err);
       }
@@ -92,22 +109,29 @@ async function sendRemindersFor(
 
     for (const recipient of groupRecipients(classSession.course.enrollments)) {
       try {
+        // null: Diese Adresse hat die Erinnerung abbestellt.
+        const links = await unsubscribeLinks(recipient.email, templateKey);
+        if (links === null) continue;
         await deliverEmail({
           from: EMAIL_FROM,
           to: recipient.email,
-          ...render({
-            name: recipient.greetingName,
-            kurs: classSession.course.title,
-            datum: formatReminderDate(classSession.startsAt),
-            link: joinUrl,
-            leseprobe:
-              kind === "24h"
-                ? readingRequestHtml(
-                    classSession.readingRequest,
-                    `${appUrl}/dashboard/kurse/${classSession.courseId}/leseprobe?sitzung=${classSession.id}`,
-                  )
-                : "",
-          }),
+          headers: links?.headers,
+          ...render(
+            {
+              name: recipient.greetingName,
+              kurs: classSession.course.title,
+              datum: formatReminderDate(classSession.startsAt),
+              link: joinUrl,
+              leseprobe:
+                kind === "24h"
+                  ? readingRequestHtml(
+                      classSession.readingRequest,
+                      `${appUrl}/dashboard/kurse/${classSession.courseId}/leseprobe?sitzung=${classSession.id}`,
+                    )
+                  : "",
+            },
+            links,
+          ),
         });
         emailCount++;
       } catch (err) {
@@ -121,6 +145,55 @@ async function sendRemindersFor(
     });
   }
 
+  return emailCount;
+}
+
+// Bitte um Feedback etwa 30 Minuten nach dem Ende jeder Stunde (siehe src/lib/session-feedback.ts).
+// Eine Mail pro Teilnehmer, damit jeder seinen eigenen Link bekommt.
+async function sendFeedbackRequests() {
+  const sessionIds = await findSessionsDueForFeedback();
+  if (sessionIds.length === 0) return 0;
+  const appUrl = getAppUrl();
+  const render = await emailRenderer("session_feedback");
+  let emailCount = 0;
+
+  for (const sessionId of sessionIds) {
+    // Zuerst abhaken (atomar, falls zwei Durchlaeufe gleichzeitig laufen): lieber eine Bitte
+    // verpassen als bei einem Fehler jede Viertelstunde erneut schicken.
+    const claimed = await prisma.classSession.updateMany({
+      where: { id: sessionId, feedbackRequestSentAt: null },
+      data: { feedbackRequestSentAt: new Date() },
+    });
+    if (claimed.count === 0) continue;
+    const prepared = await prepareFeedbackRequests(sessionId);
+    if (!prepared) continue;
+    const { classSession, requests } = prepared;
+    for (const { enrollment, feedbackId } of requests) {
+      const [recipient] = groupRecipients([enrollment]);
+      try {
+        // null: Diese Adresse hat die Bitte um Feedback abbestellt.
+        const links = await unsubscribeLinks(recipient.email, "session_feedback");
+        if (links === null) continue;
+        await deliverEmail({
+          from: EMAIL_FROM,
+          to: recipient.email,
+          headers: links?.headers,
+          ...render({
+            name: recipient.greetingName,
+            kurs: classSession.course.title,
+            stunde: classSession.title,
+            datum: formatReminderDate(classSession.startsAt),
+            lehrer: callName(classSession.course.teacher),
+            teilnehmer: callName(enrollment.participant),
+            link: `${appUrl}${feedbackPath(feedbackToken(feedbackId))}`,
+          }, links),
+        });
+        emailCount++;
+      } catch (err) {
+        console.error(`Bitte um Feedback an ${recipient.email} fehlgeschlagen:`, err);
+      }
+    }
+  }
   return emailCount;
 }
 
@@ -157,6 +230,11 @@ export async function POST(request: Request) {
       return 0;
     }));
 
+  const feedbackEmails = await sendFeedbackRequests().catch((err) => {
+    console.error("Bitten um Feedback fehlgeschlagen:", err);
+    return 0;
+  });
+
   // Leseproben nach Ablauf der Aufbewahrungsfrist loeschen.
   const deletedSamples = await deleteExpiredSamples().catch((err) => {
     console.error("Abgelaufene Leseproben konnten nicht geloescht werden:", err);
@@ -167,8 +245,15 @@ export async function POST(request: Request) {
     return 0;
   });
 
+  const deletedFeedbackRecordings = await deleteExpiredFeedbackRecordings().catch((err) => {
+    console.error("Abgelaufene Sprachnachrichten zum Feedback konnten nicht geloescht werden:", err);
+    return 0;
+  });
+
   return NextResponse.json({
     deletedSamples,
+    deletedFeedbackRecordings,
+    feedbackEmails,
     deletedTrialSamples,
     sessions24h: sessions24h.length,
     sessions1h: sessions1h.length,

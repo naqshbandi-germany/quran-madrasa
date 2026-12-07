@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
 import { getAppUrl } from "@/lib/app-url";
+import { moveEmailSettings } from "@/lib/email-optout";
 import { buildEmail } from "@/lib/email-templates";
 import { callName } from "@/lib/names";
 import { hashResetToken } from "@/lib/password-reset";
@@ -97,6 +98,8 @@ export async function confirmEmailChange(token: string): Promise<"changed" | "in
   }
 
   // Nebenwirkungen duerfen die Aenderung nicht mehr scheitern lassen.
+  // Abbestellte Mails gelten auch fuer die neue Adresse.
+  await moveEmailSettings(user.email, newEmail);
   if (user.stripeCustomerId) {
     try {
       await getStripe().customers.update(user.stripeCustomerId, { email: newEmail });

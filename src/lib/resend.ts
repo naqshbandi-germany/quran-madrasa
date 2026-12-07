@@ -44,6 +44,8 @@ type OutgoingEmail = {
   subject: string;
   html: string;
   replyTo?: string;
+  // z. B. List-Unsubscribe (siehe src/lib/email-optout.ts)
+  headers?: Record<string, string>;
   attachments?: { filename: string; content: Buffer }[];
 };
 

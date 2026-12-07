@@ -9,6 +9,8 @@ import { auth } from "@/auth";
 import { createClassroomMeeting } from "@/lib/classroom";
 import { generateAccessCode } from "@/lib/course-access";
 import { parseAudience, STAGE_LABELS } from "@/lib/course-stage";
+import type { EmailContent } from "@/lib/email-defaults";
+import { emailOptionsFromForm } from "@/lib/email-override";
 import { sendSessionChangeNotice } from "@/lib/notification-email";
 import { prisma } from "@/lib/prisma";
 import { parseZonedDateTime } from "@/lib/schedule-time";
@@ -285,23 +287,63 @@ export async function updateClassSession(formData: FormData) {
 
 const sessionIdSchema = z.object({ sessionId: z.string().cuid() });
 
-// Kommende Stunde absagen: bleibt durchgestrichen in der Liste, ohne Link und Erinnerungen.
-// Die Teilnehmer bekommen eine Mail.
+// Stunde absagen (vor Beginn oder waehrend sie laeuft, z. B. bei Stromausfall): bleibt
+// durchgestrichen in der Liste, ohne Link und Erinnerungen. Die Teilnehmer bekommen eine Mail,
+// auf Wunsch mit einem fuer diesen Versand angepassten Text. Gibt die Zahl der Mails zurueck.
+async function cancelAndNotify(
+  existing: { id: string; courseId: string; title: string; startsAt: Date; durationMin: number; zoomMeetingId: string | null },
+  override?: EmailContent | null,
+) {
+  if (existing.zoomMeetingId) await deleteZoomMeeting(existing.zoomMeetingId);
+  await prisma.classSession.update({
+    where: { id: existing.id },
+    data: { cancelledAt: new Date(), isException: true, joinUrl: null, zoomMeetingId: null },
+  });
+  return sendSessionChangeNotice("cancelled", existing, undefined, override);
+}
+
 export async function cancelClassSession(formData: FormData) {
   const session = await requireTeacher();
   const { sessionId } = sessionIdSchema.parse({ sessionId: formData.get("sessionId") });
   const existing = await prisma.classSession.findUniqueOrThrow({ where: { id: sessionId }, include: { course: true } });
   assertOwnsCourse(session, existing.course.teacherId);
 
-  if (existing.zoomMeetingId) await deleteZoomMeeting(existing.zoomMeetingId);
-  await prisma.classSession.update({
-    where: { id: existing.id },
-    data: { cancelledAt: new Date(), isException: true, joinUrl: null, zoomMeetingId: null },
-  });
-  await sendSessionChangeNotice("cancelled", existing);
+  await cancelAndNotify(existing);
 
   revalidateSessions(existing.courseId);
   backToSessions(existing.courseId, "Stunde abgesagt, die Teilnehmer wurden informiert.");
+}
+
+export type CancelSessionState = { ok: boolean; message?: string } | null;
+
+// Absage-Fenster (SessionCancelButton): mit Vorschau und anpassbarem Text der Mail.
+export async function cancelClassSessionWithMail(
+  _prev: CancelSessionState,
+  formData: FormData,
+): Promise<CancelSessionState> {
+  const session = await requireTeacher();
+  const parsed = sessionIdSchema.safeParse({ sessionId: formData.get("sessionId") });
+  if (!parsed.success) return { ok: false, message: "Diese Stunde gibt es nicht." };
+  const existing = await prisma.classSession.findUnique({ where: { id: parsed.data.sessionId }, include: { course: true } });
+  if (!existing) return { ok: false, message: "Diese Stunde gibt es nicht mehr." };
+  assertOwnsCourse(session, existing.course.teacherId);
+  if (existing.cancelledAt) return { ok: false, message: "Diese Stunde ist schon abgesagt." };
+  if (existing.startsAt.getTime() + existing.durationMin * 60_000 < Date.now()) {
+    return { ok: false, message: "Diese Stunde ist schon vorbei und kann nicht mehr abgesagt werden." };
+  }
+
+  const email = await emailOptionsFromForm(formData, "session_cancelled", session.user.id);
+  if (!email.ok) return { ok: false, message: email.message };
+
+  const sent = await cancelAndNotify(existing, email.options.override);
+
+  revalidateSessions(existing.courseId);
+  backToSessions(
+    existing.courseId,
+    sent === 0
+      ? "Stunde abgesagt. Im Kurs ist niemand eingeschrieben, es wurde keine Mail verschickt."
+      : `Stunde abgesagt, ${sent} ${sent === 1 ? "Mail wurde" : "Mails wurden"} verschickt.`,
+  );
 }
 
 // Stunde ganz entfernen (z. B. versehentlich angelegt oder eine abgesagte Stunde). Eine

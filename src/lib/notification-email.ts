@@ -1,4 +1,5 @@
 import { getAppUrl } from "@/lib/app-url";
+import type { EmailContent } from "@/lib/email-defaults";
 import { groupRecipients } from "@/lib/enrollment-recipients";
 import { buildEmail, emailRenderer } from "@/lib/email-templates";
 import { escapeHtml } from "@/lib/html";
@@ -69,28 +70,33 @@ export async function sendEnrollmentConfirmation(courseId: string, enrollmentIds
   }
 }
 
-type ChangedSession = { courseId: string; title: string; startsAt: Date };
+type ChangedSession = { courseId: string; title: string; startsAt: Date; durationMin: number };
 
-// Lehrkraft hat eine kommende Stunde verschoben oder abgesagt: alle Teilnehmer informieren.
+// Lehrkraft hat eine kommende oder laufende Stunde verschoben oder abgesagt: alle Teilnehmer
+// informieren. override: fuer diesen Versand angepasster Text (Absage-Fenster mit Vorschau).
 export async function sendSessionChangeNotice(
   kind: "moved" | "cancelled",
   before: ChangedSession,
   after?: { startsAt: Date; durationMin: number },
-) {
-  if (before.startsAt.getTime() < Date.now() && kind === "cancelled") return;
+  override?: EmailContent | null,
+): Promise<number> {
+  // Absage noch bis zum Ende der Stunde (z. B. Stromausfall kurz nach Beginn).
+  const endsAt = before.startsAt.getTime() + before.durationMin * 60_000;
+  if (kind === "cancelled" && endsAt < Date.now()) return 0;
   const course = await prisma.course.findUnique({
     where: { id: before.courseId },
     include: { enrollments: { include: enrollmentInclude } },
   });
-  if (!course || course.enrollments.length === 0) return;
+  if (!course || course.enrollments.length === 0) return 0;
 
   const appUrl = getAppUrl();
   // Eigene Vorlage der Lehrkraft des Kurses (Lehrer-Bereich "Mailvorlagen")
   const sender = { senderId: course.teacherId };
   const renderMoved = await emailRenderer("session_moved", sender);
-  const renderCancelled = await emailRenderer("session_cancelled", sender);
+  const renderCancelled = await emailRenderer("session_cancelled", { ...sender, override });
 
-  for (const recipient of groupRecipients(course.enrollments)) {
+  const recipients = groupRecipients(course.enrollments);
+  for (const recipient of recipients) {
     const values = {
       name: recipient.greetingName,
       kurs: course.title,
@@ -109,6 +115,7 @@ export async function sendSessionChangeNotice(
         : renderCancelled({ ...values, datum: when(before.startsAt) }),
     );
   }
+  return recipients.length;
 }
 
 // Terminserie geaendert oder beendet: einmal an alle Teilnehmer, mit den neuen Kurszeiten.

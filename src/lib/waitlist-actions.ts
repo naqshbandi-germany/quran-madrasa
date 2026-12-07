@@ -15,6 +15,7 @@ import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import { buildEmail } from "@/lib/email-templates";
 import { getStripe } from "@/lib/stripe";
 import { retrieveSubscriptionIfPresent } from "@/lib/stripe-subscription";
+import { enrolledEmails } from "@/lib/waitlist-cleanup";
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -41,6 +42,17 @@ function refreshCoursePages(courseId: string, slug: string) {
   revalidatePath(`/courses/${slug}`);
   revalidatePath("/");
   revalidatePath("/quran");
+}
+
+// --- Oeffentlich: ist das eigene Konto schon im Kurs? ----------------------------------------
+
+// Die Kursseite ist statisch gebaut und kennt den Besucher nicht. Diese Abfrage sagt ihr im
+// Browser, ob das angemeldete Konto (oder einer seiner Teilnehmer) schon eingeschrieben ist.
+export async function isEnrolledInCourse(courseId: string): Promise<boolean> {
+  const session = await auth();
+  if (!session || typeof courseId !== "string" || courseId.length > 40) return false;
+  const count = await prisma.enrollment.count({ where: { courseId, userId: session.user.id } });
+  return count > 0;
 }
 
 // --- Oeffentlich: in die Warteliste eintragen -----------------------------------------------
@@ -80,6 +92,15 @@ export async function joinWaitlist(_prev: ActionResult, formData: FormData): Pro
   const capacity = await getCourseCapacity(course.id, course.maxParticipants);
   if (!capacity.isFull) {
     return { ok: false, message: "Für diesen Kurs sind gerade Plätze frei. Du kannst dich direkt anmelden." };
+  }
+
+  // Wer schon im Kurs eingeschrieben ist (als Konto-Inhaber oder Teilnehmer), braucht keinen
+  // Wartelistenplatz.
+  if ((await enrolledEmails(courseId)).has(email)) {
+    return {
+      ok: false,
+      message: "Du bist mit dieser E-Mail-Adresse bereits in diesem Kurs angemeldet. Dein Platz ist dir sicher.",
+    };
   }
 
   const existing = await prisma.waitlistEntry.findUnique({ where: { courseId_email: { courseId, email } } });
@@ -262,8 +283,10 @@ export async function removeParticipantFromCourse(enrollmentId: string): Promise
     console.error("Teilnehmer austragen: Mail fehlgeschlagen", err);
   }
 
+  // Naechster Wartender, der nicht schon eingeschrieben ist.
+  const stillEnrolled = [...(await enrolledEmails(course.id))];
   const next = await prisma.waitlistEntry.findFirst({
-    where: { courseId: course.id },
+    where: { courseId: course.id, NOT: { email: { in: stillEnrolled, mode: "insensitive" } } },
     orderBy: { createdAt: "asc" },
   });
 
