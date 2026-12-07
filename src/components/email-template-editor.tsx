@@ -4,11 +4,18 @@ import { useActionState, useMemo, useRef, useState } from "react";
 
 import { ActionButton, FormFeedback } from "@/components/submit-button";
 import { exampleValues, type EmailContent, type EmailTemplateKey } from "@/lib/email-defaults";
+import { EmailPreviewFrame } from "@/components/email-preview-frame";
+import { isOptOutKey } from "@/lib/email-optout-types";
 import { renderEmail } from "@/lib/email-render";
 import { emailTemplateAction, type EmailTemplateResult } from "@/lib/email-template-actions";
 
 type Field = keyof EmailContent;
 type PlaceholderInfo = { key: string; label: string; html: boolean };
+
+const EXAMPLE_UNSUBSCRIBE = {
+  unsubscribeUrl: "https://www.islamunterfreunden.de/email-einstellungen/beispiel?abmelden=…",
+  settingsUrl: "https://www.islamunterfreunden.de/email-einstellungen/beispiel",
+};
 
 const INITIAL: EmailTemplateResult = { ok: false };
 const INPUT = "mt-1 w-full border border-brand-300 bg-white px-3 py-2 text-sm";
@@ -51,8 +58,9 @@ export function EmailTemplateEditor({
     INITIAL,
   );
 
+  const unsubscribable = isOptOutKey(templateKey) || templateKey === "staff_notification";
   const preview = useMemo(
-    () => renderEmail(templateKey, content, exampleValues(templateKey)),
+    () => renderEmail(templateKey, content, exampleValues(templateKey), unsubscribable ? EXAMPLE_UNSUBSCRIBE : null),
     [templateKey, content],
   );
   const isDefault = (Object.keys(defaults) as Field[]).every((f) => content[f].trim() === defaults[f].trim());
@@ -216,12 +224,15 @@ export function EmailTemplateEditor({
         <p className="mt-2 text-sm text-brand-700">
           <span className="text-brand-600">Betreff:</span> <strong>{preview.subject}</strong>
         </p>
-        <iframe
-          title="Vorschau der E-Mail"
-          sandbox=""
-          srcDoc={`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:16px;background:#fff">${preview.html}</body></html>`}
-          className="mt-3 h-[28rem] w-full border border-brand-200"
-        />
+        {unsubscribable && (
+          <p className="mt-1 text-sm text-brand-600">
+            Diese Mail ist abbestellbar: Den Hinweis zum Abmelden mit dem persönlichen Link hängt das System
+            automatisch unten an.
+          </p>
+        )}
+        <div className="mt-3">
+          <EmailPreviewFrame html={preview.html} className="h-[28rem]" />
+        </div>
       </section>
     </div>
   );

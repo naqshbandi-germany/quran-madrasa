@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { EmailSettingsForm } from "@/components/email-settings-form";
+import { ownEmailSettings } from "@/lib/email-optout";
 import { prisma } from "@/lib/prisma";
 import { EmailForm, ParticipantEditor, PasswordForm, ProfileForm } from "./konto-forms";
 
@@ -20,6 +22,7 @@ export default async function AccountPage() {
     orderBy: { createdAt: "asc" },
     include: { enrollments: { select: { course: { select: { title: true } } } } },
   });
+  const emailSettings = await ownEmailSettings(user.email, "participant");
 
   return (
     <div className="mx-auto max-w-2xl space-y-10">
@@ -60,6 +63,18 @@ export default async function AccountPage() {
           </Link>
           .
         </p>
+      </section>
+
+      <section aria-labelledby="benachrichtigungen" className="space-y-4">
+        <h2 id="benachrichtigungen" className="text-2xl font-semibold text-azure-800">
+          E-Mail-Benachrichtigungen
+        </h2>
+        <p className="text-brand-900/75">
+          Welche automatischen Mails möchtest du an {user.email} bekommen? Wichtige Mails zu deinem Konto, zu
+          Zahlungen und zu Änderungen am Kurs (z. B. eine abgesagte Stunde) kommen immer. Teilnehmer mit eigener
+          E-Mail-Adresse stellen das über den Link unter jeder Mail selbst ein.
+        </p>
+        <EmailSettingsForm token={emailSettings.token} groups={emailSettings.groups} wanted={emailSettings.wanted} />
       </section>
 
       <section aria-labelledby="teilnehmer" className="space-y-4">

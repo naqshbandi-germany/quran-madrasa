@@ -5,7 +5,7 @@ import {
   type EmailTemplateKey,
   type EmailValues,
 } from "@/lib/email-defaults";
-import { renderEmail } from "@/lib/email-render";
+import { renderEmail, type UnsubscribeLinks } from "@/lib/email-render";
 import { prisma } from "@/lib/prisma";
 
 // Welcher Text gilt? Der Reihe nach: ein fuer diesen Versand angepasster Text (override), die
@@ -53,11 +53,18 @@ export async function loadEmailContent(key: EmailTemplateKey, options: EmailCont
 // Fuer Schleifen (viele Empfaenger): Text einmal laden, dann pro Empfaenger rendern.
 export async function emailRenderer<K extends EmailTemplateKey>(key: K, options?: EmailContentOptions) {
   const content = await loadEmailContent(key, options);
-  return (values: EmailValues<K>) => renderEmail(key, content, values);
+  // unsubscribe: Links zum Abmelden (nur bei abbestellbaren Mails, siehe email-optout.ts)
+  return (values: EmailValues<K>, unsubscribe?: UnsubscribeLinks | null) =>
+    renderEmail(key, content, values, unsubscribe);
 }
 
-export async function buildEmail<K extends EmailTemplateKey>(key: K, values: EmailValues<K>, options?: EmailContentOptions) {
-  return renderEmail(key, await loadEmailContent(key, options), values);
+export async function buildEmail<K extends EmailTemplateKey>(
+  key: K,
+  values: EmailValues<K>,
+  options?: EmailContentOptions,
+  unsubscribe?: UnsubscribeLinks | null,
+) {
+  return renderEmail(key, await loadEmailContent(key, options), values, unsubscribe);
 }
 
 // Fuer die Vorschau vor dem Versand: der Text, der gerade gilt, der Text ohne eigene Vorlage
