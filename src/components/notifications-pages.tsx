@@ -62,6 +62,15 @@ export async function NotificationSettingsPage({ area }: { area: "teacher" | "ad
         </p>
       </div>
       <NotificationSettingsForm types={types} email={email} allCourses={allCourses} />
+      {area === "teacher" && (
+      <p className="text-sm text-brand-600">
+        Die Erinnerung eine Stunde vor deinen Stunden stellst du unter{" "}
+        <Link href="/teacher/profil#emails" className="font-medium underline">
+          Mein Profil
+        </Link>{" "}
+        ein.
+      </p>
+      )}
       <Link href={basePath} className="inline-block text-sm font-medium text-brand-700 underline">
         Zurück zu den Benachrichtigungen
       </Link>

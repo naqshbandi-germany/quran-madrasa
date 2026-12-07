@@ -550,7 +550,7 @@ export const EMAIL_TEMPLATES = {
       subject: "{{titel}}",
       body: [GREETING, "{{details}}", "{{button}}"].join("\n\n"),
       buttonLabel: "Ansehen",
-      footer: "Diese E-Mail wurde automatisch verschickt. Welche Ereignisse du per E-Mail bekommst, stellst du hier ein: {{einstellungen}}",
+      footer: "Diese E-Mail wurde automatisch verschickt.",
     },
   },
   trial_invite: {

@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { prisma } from "@/lib/prisma";
+import { normalizeEmail, optedOutEmails } from "@/lib/email-optout";
+import { groupRecipients } from "@/lib/enrollment-recipients";
 import { deleteSampleAudio, READING_SAMPLE_RETENTION_DAYS } from "@/lib/reading-samples";
 
 // Feedback der Teilnehmer zu einer Stunde (ClassSession). Nach der Stunde bekommt jeder
@@ -237,7 +239,12 @@ export async function prepareFeedbackRequests(sessionId: string, now = new Date(
   const absent = new Set(
     classSession.evaluations.filter((e) => e.attendance === "ABSENT" || e.attendance === "EXCUSED").map((e) => e.participantId),
   );
-  const candidates = classSession.course.enrollments.filter((e) => !absent.has(e.participantId));
+  // Wer die Bitte um Feedback abbestellt hat, bekommt keine (und keine offene Feedback-Zeile).
+  const recipientEmail = (e: (typeof classSession.course.enrollments)[number]) => normalizeEmail(groupRecipients([e])[0].email);
+  const optedOut = await optedOutEmails(classSession.course.enrollments.map(recipientEmail), "session_feedback");
+  const candidates = classSession.course.enrollments.filter(
+    (e) => !absent.has(e.participantId) && !optedOut.has(recipientEmail(e)),
+  );
   const recent = await prisma.sessionFeedback.findMany({
     where: {
       participantId: { in: candidates.map((e) => e.participantId) },

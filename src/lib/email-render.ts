@@ -37,10 +37,29 @@ function buttonHtml(label: string, href: string) {
   return `<p style="margin: 24px 0;"><a href="${escapeHtml(href)}" style="background: ${COLORS.button}; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">${label}</a></p>`;
 }
 
+// Links unter einer abbestellbaren Mail (siehe src/lib/email-optout.ts). Der Hinweis wird immer
+// vom Code angehaengt und steht deshalb nicht im bearbeitbaren Text.
+export type UnsubscribeLinks = {
+  unsubscribeUrl: string;
+  settingsUrl: string;
+  // List-Unsubscribe-Header fuer den Abmelde-Knopf im Mailprogramm
+  headers?: Record<string, string>;
+};
+
+function unsubscribeHtml(links: UnsubscribeLinks) {
+  const link = (href: string, text: string) =>
+    `<a href="${escapeHtml(href)}" style="color: ${COLORS.muted}; text-decoration: underline;">${text}</a>`;
+  return `<p style="font-size: 12px; color: ${COLORS.muted}; border-top: 1px solid #e3e6ea; padding-top: 10px; margin-top: 20px;">Du möchtest diese Benachrichtigung nicht mehr erhalten? ${link(
+    links.unsubscribeUrl,
+    "Hier abmelden",
+  )} · ${link(links.settingsUrl, "E-Mail-Einstellungen verwalten")}</p>`;
+}
+
 export function renderEmail(
   key: EmailTemplateKey,
   content: EmailContent,
   values: Record<string, string>,
+  unsubscribe?: UnsubscribeLinks | null,
 ): { subject: string; html: string } {
   const definition = getTemplateDefinition(key);
   const raw = htmlKeys(key);
@@ -83,6 +102,7 @@ export function renderEmail(
       <h1 style="color: ${COLORS.title}; font-size: 20px;">${SITE_NAME}</h1>
       ${paragraphs.filter(Boolean).join("\n      ")}
       ${footer}
+      ${unsubscribe ? unsubscribeHtml(unsubscribe) : ""}
     </div>`;
 
   return { subject, html };

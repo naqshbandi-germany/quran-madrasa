@@ -10,6 +10,7 @@ import {
   type EmailContent,
   type TeacherEmailKey,
 } from "@/lib/email-defaults";
+import { EmailPreviewFrame } from "@/components/email-preview-frame";
 import { renderEmail, validateEmailContent } from "@/lib/email-render";
 import type { EditableEmail } from "@/lib/email-templates";
 
@@ -116,12 +117,7 @@ export function EmailPreview({
             </span>{" "}
             Betreff <strong>{preview.subject}</strong>
           </p>
-          <iframe
-            title="Vorschau der E-Mail"
-            sandbox=""
-            srcDoc={`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:16px;background:#fff">${preview.html}</body></html>`}
-            className="h-[24rem] w-full border border-brand-200"
-          />
+          <EmailPreviewFrame html={preview.html} />
           <p className="text-xs text-brand-600">
             {definition.placeholders.some((p) => p.key === "link")
               ? "Links in der Vorschau sind Beispiele; jeder Empfänger bekommt seinen eigenen Link und seinen Namen."

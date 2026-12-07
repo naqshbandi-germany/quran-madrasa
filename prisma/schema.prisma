@@ -701,3 +701,18 @@ model SessionFeedbackRecording {
   @@index([feedbackId])
   @@index([createdAt])
 }
+
+// E-Mail-Einstellungen pro Adresse: welche abbestellbaren Mails (Erinnerungen, Bitte um
+// Feedback, ...) nicht mehr verschickt werden. Pro Adresse statt pro Konto, weil viele Kursmails
+// an Teilnehmer mit eigener Adresse ohne Konto gehen. Die ID steckt (signiert) im persoenlichen
+// Link "Abmelden" bzw. "E-Mail-Einstellungen verwalten" unter jeder solchen Mail.
+// Benachrichtigungen an Lehrkraefte und Admins stehen weiter in NotificationPreference.
+model EmailSettings {
+  id        String   @id @default(cuid())
+  // klein geschrieben
+  email     String   @unique
+  // Schluessel der abbestellten Mailarten (siehe src/lib/email-optout.ts)
+  optOuts   String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

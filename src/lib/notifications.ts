@@ -1,6 +1,8 @@
 import { Prisma, type NotificationType } from "@prisma/client";
 
 import { getAppUrl } from "@/lib/app-url";
+import { unsubscribeLinks } from "@/lib/email-optout";
+import { notificationCategory } from "@/lib/email-optout-types";
 import { buildEmail } from "@/lib/email-templates";
 import {
   NOTIFICATION_TYPE_INFO,
@@ -91,16 +93,24 @@ export async function recordEvent(input: RecordEventInput) {
       if (!recipient.wantsEmail || !(await emailWanted(recipient.id, input.type))) continue;
       const base = notificationsBasePath(recipient.role);
       try {
+        // Abgemeldet wird dieser Ereignistyp (NotificationPreference), siehe email-optout.ts.
+        const links = await unsubscribeLinks(recipient.email, notificationCategory(input.type));
         await deliverEmail({
           from: EMAIL_FROM,
           to: recipient.email,
-          ...(await buildEmail("staff_notification", {
-            name: callName(recipient),
-            titel: title,
-            details: detail,
-            link: `${appUrl}${href ?? base}`,
-            einstellungen: `${appUrl}${base}/einstellungen`,
-          })),
+          headers: links?.headers,
+          ...(await buildEmail(
+            "staff_notification",
+            {
+              name: callName(recipient),
+              titel: title,
+              details: detail,
+              link: `${appUrl}${href ?? base}`,
+              einstellungen: `${appUrl}${base}/einstellungen`,
+            },
+            undefined,
+            links,
+          )),
         });
         await prisma.notification.update({
           where: { eventId_userId: { eventId: event.id, userId: recipient.id } },
