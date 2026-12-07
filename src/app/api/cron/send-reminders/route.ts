@@ -13,6 +13,13 @@ import {
   type ReminderKind,
 } from "@/lib/reminder-email";
 import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import {
+  deleteExpiredFeedbackRecordings,
+  feedbackPath,
+  feedbackToken,
+  findSessionsDueForFeedback,
+  prepareFeedbackRequests,
+} from "@/lib/session-feedback";
 import { sendTrialReminders } from "@/lib/trial-lessons";
 import { deleteExpiredTrialSamples } from "@/lib/trial-samples";
 
@@ -124,6 +131,51 @@ async function sendRemindersFor(
   return emailCount;
 }
 
+// Bitte um Feedback etwa 30 Minuten nach dem Ende jeder Stunde (siehe src/lib/session-feedback.ts).
+// Eine Mail pro Teilnehmer, damit jeder seinen eigenen Link bekommt.
+async function sendFeedbackRequests() {
+  const sessionIds = await findSessionsDueForFeedback();
+  if (sessionIds.length === 0) return 0;
+  const appUrl = getAppUrl();
+  const render = await emailRenderer("session_feedback");
+  let emailCount = 0;
+
+  for (const sessionId of sessionIds) {
+    // Zuerst abhaken (atomar, falls zwei Durchlaeufe gleichzeitig laufen): lieber eine Bitte
+    // verpassen als bei einem Fehler jede Viertelstunde erneut schicken.
+    const claimed = await prisma.classSession.updateMany({
+      where: { id: sessionId, feedbackRequestSentAt: null },
+      data: { feedbackRequestSentAt: new Date() },
+    });
+    if (claimed.count === 0) continue;
+    const prepared = await prepareFeedbackRequests(sessionId);
+    if (!prepared) continue;
+    const { classSession, requests } = prepared;
+    for (const { enrollment, feedbackId } of requests) {
+      const [recipient] = groupRecipients([enrollment]);
+      try {
+        await deliverEmail({
+          from: EMAIL_FROM,
+          to: recipient.email,
+          ...render({
+            name: recipient.greetingName,
+            kurs: classSession.course.title,
+            stunde: classSession.title,
+            datum: formatReminderDate(classSession.startsAt),
+            lehrer: callName(classSession.course.teacher),
+            teilnehmer: callName(enrollment.participant),
+            link: `${appUrl}${feedbackPath(feedbackToken(feedbackId))}`,
+          }),
+        });
+        emailCount++;
+      } catch (err) {
+        console.error(`Bitte um Feedback an ${recipient.email} fehlgeschlagen:`, err);
+      }
+    }
+  }
+  return emailCount;
+}
+
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -157,6 +209,11 @@ export async function POST(request: Request) {
       return 0;
     }));
 
+  const feedbackEmails = await sendFeedbackRequests().catch((err) => {
+    console.error("Bitten um Feedback fehlgeschlagen:", err);
+    return 0;
+  });
+
   // Leseproben nach Ablauf der Aufbewahrungsfrist loeschen.
   const deletedSamples = await deleteExpiredSamples().catch((err) => {
     console.error("Abgelaufene Leseproben konnten nicht geloescht werden:", err);
@@ -167,8 +224,15 @@ export async function POST(request: Request) {
     return 0;
   });
 
+  const deletedFeedbackRecordings = await deleteExpiredFeedbackRecordings().catch((err) => {
+    console.error("Abgelaufene Sprachnachrichten zum Feedback konnten nicht geloescht werden:", err);
+    return 0;
+  });
+
   return NextResponse.json({
     deletedSamples,
+    deletedFeedbackRecordings,
+    feedbackEmails,
     deletedTrialSamples,
     sessions24h: sessions24h.length,
     sessions1h: sessions1h.length,

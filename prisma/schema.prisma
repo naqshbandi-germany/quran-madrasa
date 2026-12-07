@@ -253,9 +253,12 @@ model ClassSession {
   // Bitte der Lehrkraft um eine Leseprobe vor dieser Stunde, z. B. "Sure 67, Verse 1-10".
   // Steht im Dashboard und in der Erinnerung 24 Stunden vorher.
   readingRequest      String?
+  // Bitte um Feedback an die Teilnehmer nach der Stunde verschickt (verhindert doppelten Versand).
+  feedbackRequestSentAt DateTime?
 
   evaluations    SessionEvaluation[]
   readingSamples ReadingSample[]
+  feedbacks      SessionFeedback[]
 }
 
 enum AttendanceStatus {
@@ -315,6 +318,7 @@ model Participant {
   enrollments    Enrollment[]
   evaluations    SessionEvaluation[]
   readingSamples ReadingSample[]
+  feedbacks      SessionFeedback[]
 
   @@index([ownerId])
 }
@@ -650,4 +654,50 @@ model TrialSample {
 
   @@index([trialGuestId])
   @@index([invitationId])
+}
+
+// Feedback eines Teilnehmers zu einer Stunde, ueber einen persoenlichen Link ohne Konto
+// (src/lib/session-feedback.ts). Die Zeile entsteht beim Versand der Bitte; jede Antwort wird
+// sofort gespeichert, auch wenn das Formular nicht zu Ende ausgefuellt wird. Die Lehrkraft
+// sieht die Antworten ohne Namen, Admins mit Namen.
+model SessionFeedback {
+  id            String       @id @default(cuid())
+  sessionId     String
+  session       ClassSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  requestedAt   DateTime     @default(now())
+  // Stufe 1: Sterne 1-5
+  contentRating Int?
+  techRating    Int?
+  // Detailfragen: Frage-Schluessel -> gewaehlte Antwort bzw. freier Text (siehe FEEDBACK_QUESTIONS)
+  answers       Json         @default("{}")
+  comments      Json         @default("{}")
+  // Erste Antwort (null = Link noch nicht genutzt)
+  answeredAt    DateTime?
+  updatedAt     DateTime     @updatedAt
+
+  recordings SessionFeedbackRecording[]
+
+  @@unique([sessionId, participantId])
+  @@index([participantId, requestedAt])
+}
+
+// Sprachnachricht zum Feedback, zu einer Detailfrage (topic = Frage-Schluessel) oder allgemein.
+// Wird wie die Leseproben nach 6 Monaten geloescht.
+model SessionFeedbackRecording {
+  id           String          @id @default(cuid())
+  feedbackId   String
+  feedback     SessionFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  topic        String
+  mimeType     String
+  sizeBytes    Int
+  durationSec  Int?
+  data         Bytes?
+  blobPathname String?
+  consentAt    DateTime
+  createdAt    DateTime        @default(now())
+
+  @@index([feedbackId])
+  @@index([createdAt])
 }

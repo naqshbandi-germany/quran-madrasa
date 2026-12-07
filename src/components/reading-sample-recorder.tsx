@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { LiveWaveform, WaveformBars } from "@/components/live-waveform";
@@ -27,6 +27,17 @@ function formatSeconds(total: number) {
 // heights: Wellenform der Aufnahme (nur bei Aufnahmen im Browser, nicht bei hochgeladenen Dateien)
 type Recording = { blob: Blob; url: string; seconds: number | null; fileName: string; heights?: number[] };
 
+// Anderes Ziel fuer die Aufnahme ohne Konto, z. B. eine Sprachnachricht zum Feedback einer Stunde:
+// Hochladen an url mit den Feldern fields, ohne Hinweisfeld, mit eigener Einwilligung.
+export type RecorderUpload = {
+  url: string;
+  fields: Record<string, string>;
+  sendLabel: string;
+  successMessage: string;
+  consentText: ReactNode;
+  footnote: string;
+};
+
 // Leseprobe aufnehmen (Mikrofon im Browser) oder vorhandene Audiodatei hochladen.
 export function ReadingSampleRecorder({
   courseId,
@@ -35,6 +46,7 @@ export function ReadingSampleRecorder({
   defaultSessionId,
   initialNote = "",
   guestToken,
+  upload,
 }: {
   courseId: string;
   participants: Option[];
@@ -45,7 +57,10 @@ export function ReadingSampleRecorder({
   // Gast einer Probestunde ohne Konto: Hochladen ueber den persoenlichen Link (Token) statt
   // ueber Teilnehmer und Kurs; vor dem Senden muss die Einwilligung bestaetigt werden.
   guestToken?: string;
+  upload?: RecorderUpload;
 }) {
+  // Ohne Konto: Probestunden-Gast (guestToken) oder anderes Ziel (upload); beides braucht eine Einwilligung.
+  const needsConsent = Boolean(guestToken || upload);
   const router = useRouter();
   const [participantId, setParticipantId] = useState(participants[0]?.id ?? "");
   const [sessionId, setSessionId] = useState(defaultSessionId ?? sessions[0]?.id ?? "");
@@ -158,8 +173,8 @@ export function ReadingSampleRecorder({
   }
 
   async function send() {
-    if (!recording || (!guestToken && !participantId)) return;
-    if (guestToken && !consent) {
+    if (!recording || (!guestToken && !upload && !participantId)) return;
+    if (needsConsent && !consent) {
       setStatus({ ok: false, message: "Bitte bestätige zuerst den Hinweis zum Datenschutz." });
       return;
     }
@@ -171,7 +186,10 @@ export function ReadingSampleRecorder({
     setStatus(null);
     const body = new FormData();
     body.set("file", recording.blob, recording.fileName);
-    if (guestToken) {
+    if (upload) {
+      for (const [key, value] of Object.entries(upload.fields)) body.set(key, value);
+      body.set("consent", "on");
+    } else if (guestToken) {
       body.set("token", guestToken);
       body.set("consent", "on");
     } else {
@@ -179,10 +197,11 @@ export function ReadingSampleRecorder({
       body.set("courseId", courseId);
       if (sessionId) body.set("sessionId", sessionId);
     }
-    if (note.trim()) body.set("note", note.trim());
+    if (!upload && note.trim()) body.set("note", note.trim());
     if (recording.seconds) body.set("durationSec", String(Math.round(recording.seconds)));
     try {
-      const res = await fetch(guestToken ? "/api/probestunde/hoerprobe" : "/api/leseproben", { method: "POST", body });
+      const url = upload?.url ?? (guestToken ? "/api/probestunde/hoerprobe" : "/api/leseproben");
+      const res = await fetch(url, { method: "POST", body });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setStatus({ ok: false, message: data.error ?? "Das Hochladen hat nicht geklappt." });
@@ -190,7 +209,10 @@ export function ReadingSampleRecorder({
       }
       setRecording(null);
       setNote("");
-      setStatus({ ok: true, message: `Danke! Die ${guestToken ? "Hörprobe" : "Leseprobe"} ist bei der Lehrkraft angekommen.` });
+      setStatus({
+        ok: true,
+        message: upload?.successMessage ?? `Danke! Die ${guestToken ? "Hörprobe" : "Leseprobe"} ist bei der Lehrkraft angekommen.`,
+      });
       router.refresh();
     } catch {
       setStatus({ ok: false, message: "Keine Verbindung. Bitte versuche es noch einmal." });
@@ -203,7 +225,7 @@ export function ReadingSampleRecorder({
 
   return (
     <div className="space-y-4 border border-gold-400/40 bg-white p-5 text-sm">
-      {!guestToken && (
+      {!guestToken && !upload && (
       <div className="grid gap-3 sm:grid-cols-2">
         {participants.length > 1 ? (
           <label className="flex flex-col text-brand-700">
@@ -277,6 +299,7 @@ export function ReadingSampleRecorder({
           </p>
           {recording.heights && recording.heights.length > 0 && <WaveformBars heights={recording.heights} />}
           <audio controls src={recording.url} className="w-full" />
+          {!upload && (
           <label className="flex flex-col text-brand-700">
             Hinweis an die Lehrkraft (optional)
             <input
@@ -287,7 +310,8 @@ export function ReadingSampleRecorder({
               className={selectClass}
             />
           </label>
-          {guestToken && (
+          )}
+          {needsConsent && (
             <label className="flex items-start gap-2 text-brand-800">
               <input
                 type="checkbox"
@@ -295,6 +319,9 @@ export function ReadingSampleRecorder({
                 onChange={(e) => setConsent(e.target.checked)}
                 className="mt-0.5 h-4 w-4 shrink-0"
               />
+              {upload ? (
+                <span>{upload.consentText}</span>
+              ) : (
               <span>
                 Ich bin mindestens 18 Jahre alt (oder nehme als Erziehungsberechtigte/r für mein Kind auf) und habe
                 den{" "}
@@ -303,17 +330,18 @@ export function ReadingSampleRecorder({
                 </a>{" "}
                 gelesen. Die Aufnahme wird nur für die Vorbereitung des Unterrichts gespeichert.
               </span>
+              )}
             </label>
           )}
           <ActionButton
             type="button"
             onClick={send}
             pending={isSending}
-            disabled={Boolean(guestToken) && !consent}
+            disabled={needsConsent && !consent}
             pendingLabel="Wird hochgeladen …"
             className="btn-primary px-4 py-2"
           >
-            An die Lehrkraft senden
+            {upload?.sendLabel ?? "An die Lehrkraft senden"}
           </ActionButton>
         </div>
       )}
@@ -325,7 +353,9 @@ export function ReadingSampleRecorder({
       )}
 
       <p className="text-xs text-brand-600">
-        {guestToken
+        {upload
+          ? upload.footnote
+          : guestToken
           ? "Höchstens 5 Minuten. Die Aufnahme hört nur die Lehrkraft und wird nach 6 Monaten automatisch gelöscht."
           : "Höchstens 5 Minuten. Die Aufnahme hört nur die Lehrkraft (andere Teilnehmer nicht) und wird nach 6 Monaten automatisch gelöscht. Du kannst sie vorher jederzeit selbst löschen."}
       </p>
