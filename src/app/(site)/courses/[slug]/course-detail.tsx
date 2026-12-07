@@ -12,6 +12,7 @@ import { miniatureFor } from "@/lib/miniatures";
 import { toGermanTime } from "@/lib/schedule-time";
 import { teacherTimeZone } from "@/lib/time-zones";
 import { SubscribeButton } from "./subscribe-button";
+import { EnrolledGate } from "./enrolled-gate";
 import { WaitlistForm } from "./waitlist-form";
 
 export const courseDetailInclude = {
@@ -91,22 +92,24 @@ export function CourseDetail({ course }: { course: CourseDetailData }) {
       )}
 
       {isFull && (
-        <div className="border border-gold-400/40 bg-white p-6">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="bg-azure-800 px-3.5 py-1 font-display text-lg font-bold uppercase tracking-wider text-white">
-              Ausgebucht
-            </span>
-            <p className="min-w-0 flex-1 text-brand-900">
-              Dieser Kurs ist aktuell voll. Trage dich gern auf die Warteliste ein: Wir melden uns,
-              sobald ein Platz frei wird, oder zum nächsten Semester.
+        <EnrolledGate courseId={course.id}>
+          <div className="border border-gold-400/40 bg-white p-6">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="bg-azure-800 px-3.5 py-1 font-display text-lg font-bold uppercase tracking-wider text-white">
+                Ausgebucht
+              </span>
+              <p className="min-w-0 flex-1 text-brand-900">
+                Dieser Kurs ist aktuell voll. Trage dich gern auf die Warteliste ein: Wir melden uns,
+                sobald ein Platz frei wird, oder zum nächsten Semester.
+              </p>
+            </div>
+            <h2 className="mt-6 text-xl font-semibold text-azure-800">Auf die Warteliste</h2>
+            <p className="mb-4 mt-1 text-sm text-brand-900/75">
+              Kostenlos und unverbindlich, es ist keine Zahlung nötig.
             </p>
+            <WaitlistForm courseId={course.id} />
           </div>
-          <h2 className="mt-6 text-xl font-semibold text-azure-800">Auf die Warteliste</h2>
-          <p className="mb-4 mt-1 text-sm text-brand-900/75">
-            Kostenlos und unverbindlich, es ist keine Zahlung nötig.
-          </p>
-          <WaitlistForm courseId={course.id} />
-        </div>
+        </EnrolledGate>
       )}
 
       {!isFull && (
