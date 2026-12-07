@@ -17,6 +17,7 @@ import { convertSeriesZone, dateKey, formatSeriesPeriod, formatSeriesTimes, seri
 import { endSeries, startCourse } from "@/lib/series-actions";
 import { cancelClassSession, deleteClassSession, updateClassSession } from "@/lib/teacher-actions";
 import { teacherTimeZone, timeZoneLabel } from "@/lib/time-zones";
+import { formatRating } from "@/lib/session-feedback";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { JumpToButton } from "@/components/jump-to-button";
 import { SubmitButton } from "@/components/submit-button";
@@ -43,6 +44,8 @@ type SessionData = {
   isException: boolean;
   cancelledAt: Date | null;
   _count: { evaluations: number };
+  // Feedback der Teilnehmer (nur Stunden mit mindestens einer Antwort)
+  feedback?: { count: number; content: number | null; tech: number | null };
 };
 
 // Aendert sich ein Wert, wird die Zeile neu aufgebaut und das Bearbeiten-Formular klappt zu.
@@ -82,6 +85,15 @@ function SessionSummary({ s, courseId, isUpcoming, timeZone }: { s: SessionData;
           </span>
         )}
       </p>
+      {s.feedback && (
+        <p className="mt-1">
+          <Link href={`/teacher/courses/${courseId}/sitzungen/${s.id}#feedback`} className="text-azure-800 underline">
+            Feedback: Inhalt <span className="text-gold-500">★</span> {formatRating(s.feedback.content)} · Technik{" "}
+            <span className="text-gold-500">★</span> {formatRating(s.feedback.tech)} ({s.feedback.count}{" "}
+            {s.feedback.count === 1 ? "Antwort" : "Antworten"})
+          </Link>
+        </p>
+      )}
     </div>
   );
 }
@@ -191,7 +203,7 @@ export default async function CourseSessionsPage({
   const { session, course } = await requireManagedCourse(id);
   const { timeZone: viewTimeZone, ownTimeZone, showingOwn } = await resolveViewTimeZone(session.user.id);
 
-  const [sessions, seriesList, teacher, unheardReading, unheardInvited] = await Promise.all([
+  const [rawSessions, seriesList, teacher, unheardReading, unheardInvited, feedbackStats] = await Promise.all([
     prisma.classSession.findMany({
       where: { courseId: id },
       orderBy: { startsAt: "asc" },
@@ -202,7 +214,20 @@ export default async function CourseSessionsPage({
     prisma.readingSample.count({ where: { courseId: id, listenedAt: null } }),
     // Hoerproben zu Einladungen (noch nicht angemeldet)
     prisma.trialSample.count({ where: { invitation: { courseId: id }, listenedAt: null } }),
+    prisma.sessionFeedback.groupBy({
+      by: ["sessionId"],
+      where: { session: { courseId: id }, answeredAt: { not: null } },
+      _count: { _all: true },
+      _avg: { contentRating: true, techRating: true },
+    }),
   ]);
+  const feedbackBySession = new Map(
+    feedbackStats.map((f) => [
+      f.sessionId,
+      { count: f._count._all, content: f._avg.contentRating, tech: f._avg.techRating },
+    ]),
+  );
+  const sessions = rawSessions.map((s) => ({ ...s, feedback: feedbackBySession.get(s.id) }));
   const unheardSamples = unheardReading + unheardInvited;
   // Serien gelten in der Ortszeit der Lehrkraft des Kurses.
   const courseTimeZone = teacherTimeZone(teacher ?? { timeZone: null });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { auth } from "@/auth";
 import { REVIEW_SAMPLE_SELECT, ReadingSampleReviewList } from "@/components/reading-sample-review-list";
+import { SessionFeedbackList } from "@/components/session-feedback-list";
 import { saveSessionEvaluation } from "@/lib/evaluation-actions";
 import { prisma } from "@/lib/prisma";
 import { formatGermanDateTime, formatZonedDateTime } from "@/lib/schedule-time";
@@ -243,6 +244,13 @@ export default async function EvaluateSessionPage({
 
         <SubmitButton className="btn-primary px-5 py-2">Auswertung speichern</SubmitButton>
       </form>
+
+      {!isFuture && (
+        <section id="feedback" className="scroll-mt-6 space-y-3">
+          <h2 className="font-semibold text-azure-800">Feedback der Teilnehmer</h2>
+          <SessionFeedbackList sessionId={sessionId} showNames={session?.user.role === "ADMIN"} />
+        </section>
+      )}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
