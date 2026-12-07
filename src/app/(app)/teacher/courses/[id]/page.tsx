@@ -30,7 +30,7 @@ export default async function CourseParticipantsPage({ params }: { params: Promi
   const { course, session } = await requireManagedCourse(id);
   const { timeZone } = await resolveViewTimeZone(session.user.id);
 
-  const [enrollments, waitlist, pending] = await Promise.all([
+  const [enrollments, allWaiting, pending] = await Promise.all([
     prisma.enrollment.findMany({
       where: { courseId: id },
       include: { participant: true, user: { select: { name: true, email: true } } },
@@ -39,6 +39,12 @@ export default async function CourseParticipantsPage({ params }: { params: Promi
     prisma.waitlistEntry.findMany({ where: { courseId: id }, orderBy: { createdAt: "asc" } }),
     pendingInvitees(id, timeZone),
   ]);
+  // Wer schon eingeschrieben ist (Konto- oder Teilnehmer-Adresse), erscheint nicht zusaetzlich
+  // auf der Warteliste, auch bei Alt-Eintraegen von vor der automatischen Bereinigung.
+  const enrolledAddresses = new Set(
+    enrollments.flatMap((e) => [e.user.email, e.participant.email].filter(Boolean).map((m) => m!.toLowerCase())),
+  );
+  const waitlist = allWaiting.filter((entry) => !enrolledAddresses.has(entry.email.toLowerCase()));
 
   const capacity = capacityOf(course.maxParticipants, enrollments.length);
   const dateFormat = new Intl.DateTimeFormat("de-DE");

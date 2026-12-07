@@ -7,6 +7,7 @@ import { recordEvent } from "@/lib/notifications";
 import { callName, fullName } from "@/lib/names";
 import { adoptTrialSamplesSafely } from "@/lib/trial-samples";
 import { prisma } from "@/lib/prisma";
+import { removeEnrolledFromWaitlist } from "@/lib/waitlist-cleanup";
 
 function mapStripeStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
   switch (status) {
@@ -145,6 +146,8 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
     });
     if (!alreadyEnrolled.has(participant.id)) newEnrollmentIds.push(enrollment.id);
   }
+  // Wer jetzt eingeschrieben ist, steht nicht mehr zusaetzlich auf der Warteliste.
+  if (newEnrollmentIds.length > 0) await removeEnrolledFromWaitlist(courseId);
   refreshCourses();
 
   const newParticipantIds = participants.map((p) => p.id).filter((id) => !alreadyEnrolled.has(id));
