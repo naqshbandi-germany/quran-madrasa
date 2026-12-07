@@ -39,7 +39,7 @@ function Stars({ label, value, onChange }: { label: string; value: number | null
             aria-checked={value === n}
             aria-label={`${n} von 5 Sternen`}
             onClick={() => onChange(value === n ? null : n)}
-            className={`text-4xl leading-none transition-transform hover:scale-110 ${on ? "text-gold-500" : "text-brand-200"}`}
+            className={`text-4xl leading-none transition-transform hover:scale-110 ${on ? "text-gold-400" : "text-brand-200"}`}
           >
             ★
           </button>
@@ -305,7 +305,7 @@ function NoteBlock({
   return (
     <div className="space-y-2">
       <label className="block text-sm text-brand-700">
-        {label} <span className="text-brand-500">(optional)</span>
+        {label} <span className="text-brand-600">(optional)</span>
         <textarea
           value={text}
           onChange={(e) => onText(e.target.value)}

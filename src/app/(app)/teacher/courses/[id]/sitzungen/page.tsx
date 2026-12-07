@@ -88,8 +88,8 @@ function SessionSummary({ s, courseId, isUpcoming, timeZone }: { s: SessionData;
       {s.feedback && (
         <p className="mt-1">
           <Link href={`/teacher/courses/${courseId}/sitzungen/${s.id}#feedback`} className="text-azure-800 underline">
-            Feedback: Inhalt <span className="text-gold-500">★</span> {formatRating(s.feedback.content)} · Technik{" "}
-            <span className="text-gold-500">★</span> {formatRating(s.feedback.tech)} ({s.feedback.count}{" "}
+            Feedback: Inhalt <span className="text-amber-500">★</span> {formatRating(s.feedback.content)} · Technik{" "}
+            <span className="text-amber-500">★</span> {formatRating(s.feedback.tech)} ({s.feedback.count}{" "}
             {s.feedback.count === 1 ? "Antwort" : "Antworten"})
           </Link>
         </p>

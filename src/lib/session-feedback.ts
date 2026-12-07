@@ -11,41 +11,47 @@ import { deleteSampleAudio, READING_SAMPLE_RETENTION_DAYS } from "@/lib/reading-
 
 export type FeedbackQuestion = {
   key: string;
+  // Kurzform fuer die Auswertung, z. B. "Tempo"
+  short: string;
   label: string;
   // [Wert, Beschriftung]; der Wert wird gespeichert
   options: readonly (readonly [string, string])[];
 };
 
 export const CONTENT_QUESTIONS = [
-  { key: "niveau", label: "Wie war das Niveau?", options: [["leicht", "zu leicht"], ["passend", "passend"], ["schwer", "zu schwer"]] },
-  { key: "tempo", label: "Wie war das Tempo?", options: [["langsam", "zu langsam"], ["passend", "passend"], ["schnell", "zu schnell"]] },
-  { key: "erklaerungen", label: "Waren die Erklärungen verständlich?", options: [["ja", "ja"], ["teilweise", "teilweise"], ["nein", "nein"]] },
+  { key: "niveau", short: "Niveau", label: "Wie war das Niveau?", options: [["leicht", "zu leicht"], ["passend", "passend"], ["schwer", "zu schwer"]] },
+  { key: "tempo", short: "Tempo", label: "Wie war das Tempo?", options: [["langsam", "zu langsam"], ["passend", "passend"], ["schnell", "zu schnell"]] },
+  { key: "erklaerungen", short: "Erklärungen verständlich", label: "Waren die Erklärungen verständlich?", options: [["ja", "ja"], ["teilweise", "teilweise"], ["nein", "nein"]] },
   {
     key: "rezitieren",
+    short: "Selbst rezitiert",
     label: "Konntest du selbst rezitieren und wurdest korrigiert?",
     options: [["genug", "genug"], ["zu_wenig", "zu wenig"], ["nicht_gewollt", "wollte ich heute nicht"]],
   },
   {
     key: "tafel",
+    short: "Tafel/Einblendungen hilfreich",
     label: "Waren Tafel und eingeblendete Inhalte hilfreich?",
     options: [["ja", "ja"], ["teilweise", "teilweise"], ["nein", "nein"], ["keine", "gab es nicht"]],
   },
-  { key: "stoff", label: "Wie viel Stoff war es?", options: [["weniger", "lieber weniger"], ["passend", "passend"], ["mehr", "lieber mehr"]] },
+  { key: "stoff", short: "Stoffmenge", label: "Wie viel Stoff war es?", options: [["weniger", "lieber weniger"], ["passend", "passend"], ["mehr", "lieber mehr"]] },
 ] as const satisfies readonly FeedbackQuestion[];
 
 export const TECH_QUESTIONS = [
   {
     key: "verbindung",
+    short: "Verbindung stabil",
     label: "War die Verbindung zum Unterrichtsraum stabil?",
     options: [["ja", "ja"], ["aussetzer", "kleine Aussetzer"], ["probleme", "große Probleme"]],
   },
   {
     key: "ton",
+    short: "Lehrkraft gut zu hören",
     label: "War die Lehrkraft gut zu hören?",
     options: [["gut", "gut"], ["manchmal", "manchmal schlecht"], ["schwer", "schwer verständlich"]],
   },
-  { key: "internet", label: "Wie war deine eigene Internetverbindung?", options: [["gut", "gut"], ["mittel", "mittel"], ["schwach", "schwach"]] },
-  { key: "geraet", label: "Mit welchem Gerät warst du dabei?", options: [["handy", "Handy"], ["tablet", "Tablet"], ["computer", "Computer"]] },
+  { key: "internet", short: "Eigene Internetverbindung", label: "Wie war deine eigene Internetverbindung?", options: [["gut", "gut"], ["mittel", "mittel"], ["schwach", "schwach"]] },
+  { key: "geraet", short: "Gerät", label: "Mit welchem Gerät warst du dabei?", options: [["handy", "Handy"], ["tablet", "Tablet"], ["computer", "Computer"]] },
 ] as const satisfies readonly FeedbackQuestion[];
 
 // Freie Felder ohne Auswahl: allgemeine Nachricht an die Lehrkraft und Beschreibung technischer Probleme.
@@ -57,7 +63,7 @@ export const FEEDBACK_QUESTIONS: readonly FeedbackQuestion[] = [...CONTENT_QUEST
 export const FEEDBACK_TOPICS = new Set<string>([...FEEDBACK_QUESTIONS.map((q) => q.key), ...Object.values(FREE_TOPICS)]);
 
 export const TOPIC_LABELS: Record<string, string> = {
-  ...Object.fromEntries(FEEDBACK_QUESTIONS.map((q) => [q.key, q.label])),
+  ...Object.fromEntries(FEEDBACK_QUESTIONS.map((q) => [q.key, q.short])),
   [FREE_TOPICS.general]: "Nachricht an die Lehrkraft",
   [FREE_TOPICS.tech]: "Was ist technisch passiert?",
 };

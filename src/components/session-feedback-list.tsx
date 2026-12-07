@@ -13,10 +13,10 @@ import {
 } from "@/lib/session-feedback";
 
 function Stars({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-brand-500">–</span>;
+  if (value === null) return <span className="text-brand-600">–</span>;
   return (
     <span aria-label={`${value} von 5 Sternen`}>
-      <span className="text-gold-500">{"★".repeat(value)}</span>
+      <span className="text-amber-500">{"★".repeat(value)}</span>
       <span className="text-brand-200">{"★".repeat(5 - value)}</span>
     </span>
   );
@@ -37,7 +37,7 @@ function AnswerSummary({ questions, answers }: { questions: readonly FeedbackQue
     <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
       {rows.map(({ q, counts }) => (
         <div key={q.key} className="contents">
-          <dt className="text-brand-700">{q.label}</dt>
+          <dt className="text-brand-700">{q.short}</dt>
           <dd>{counts.map((c) => `${c.label} ${c.count}`).join(" · ")}</dd>
         </div>
       ))}
@@ -81,8 +81,8 @@ export async function SessionFeedbackList({ sessionId, showNames }: { sessionId:
         {feedbacks.length > 0 && (
           <>
             {" "}
-            Inhalt <span className="text-gold-500">★</span> {formatRating(contentAvg)} · Technik{" "}
-            <span className="text-gold-500">★</span> {formatRating(techAvg)}
+            Inhalt <span className="text-amber-500">★</span> {formatRating(contentAvg)} · Technik{" "}
+            <span className="text-amber-500">★</span> {formatRating(techAvg)}
           </>
         )}
       </p>
@@ -113,7 +113,7 @@ export async function SessionFeedbackList({ sessionId, showNames }: { sessionId:
               </div>
               {answered.length > 0 && (
                 <p className="text-brand-700">
-                  {answered.map((q) => `${q.label} ${answerLabel(q.key, f.state.answers[q.key])}`).join(" · ")}
+                  {answered.map((q) => `${q.short}: ${answerLabel(q.key, f.state.answers[q.key])}`).join(" · ")}
                 </p>
               )}
               {commentTopics.map((topic) => (
