@@ -62,6 +62,11 @@ const PRIMARY_BUTTON =
 const SECONDARY_BUTTON =
   "h-12 border border-brand-300 bg-white px-6 font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700";
 
+// "A", "A und B", "A, B und C"
+function joinNames(names: string[]) {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`;
+}
+
 export function EnrollWizard({ course, account, participants, freePlaces, freeInvitationToken }: Props) {
   const isFree = Boolean(freeInvitationToken);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -74,6 +79,18 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
   const [loading, setLoading] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  // Schon eingeschriebene Teilnehmer dieses Kontos: oben deutlich anzeigen, damit niemand
+  // meint, sich noch einmal anmelden zu muessen.
+  const enrolledAlready = participants.filter((p) => p.enrolled);
+  const selfEnrolled = enrolledAlready.some((p) => p.relation === "SELF");
+  // Wer gerade zur Anmeldung ausgewaehlt ist (gespeicherte Teilnehmer und neue Eintraege).
+  const chosenNames = [
+    ...participants.filter((p) => selected.has(p.id)).map((p) => p.name),
+    ...drafts.map((d) => d.input.name.trim() || RELATION_LABELS[d.input.relation]),
+  ];
+  const selectedSelf =
+    participants.some((p) => p.relation === "SELF" && selected.has(p.id)) ||
+    drafts.some((d) => d.input.relation === "SELF");
   const hasSelf = participants.some((p) => p.relation === "SELF") || drafts.some((d) => d.input.relation === "SELF");
   const count = selected.size + drafts.length;
   const total = count * course.priceCents;
@@ -269,13 +286,39 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
 
         {step === 1 && (
           <>
+            {enrolledAlready.length > 0 && (
+              <div role="status" className="border border-azure-200 bg-azure-50 p-4 text-azure-900">
+                <p className="font-semibold">
+                  {selfEnrolled
+                    ? "Du bist für diesen Kurs bereits eingeschrieben."
+                    : `${joinNames(enrolledAlready.map((p) => p.name))} ${
+                        enrolledAlready.length === 1 ? "ist" : "sind"
+                      } für diesen Kurs bereits eingeschrieben.`}
+                </p>
+                {selfEnrolled && enrolledAlready.length > 1 && (
+                  <p className="mt-1 text-sm">
+                    Ebenfalls eingeschrieben:{" "}
+                    {joinNames(enrolledAlready.filter((p) => p.relation !== "SELF").map((p) => p.name))}.
+                  </p>
+                )}
+                <p className="mt-1 text-sm">
+                  Du musst nichts weiter tun. Termine und Zugang zum Unterricht findest du in deinem{" "}
+                  <Link href="/dashboard" className="font-medium underline underline-offset-2">
+                    Dashboard
+                  </Link>
+                  . Hier kannst du nur <strong>weitere Personen</strong> anmelden, zum Beispiel deine
+                  Kinder.
+                </p>
+              </div>
+            )}
+
             <div>
               <h2
                 ref={headingRef}
                 tabIndex={-1}
                 className="text-2xl font-semibold text-azure-800 outline-none"
               >
-                Wen meldest du an?
+                {enrolledAlready.length > 0 ? "Möchtest du weitere Personen anmelden?" : "Wen meldest du an?"}
               </h2>
               <p className="mt-1 text-brand-900/75">
                 Du kannst dich selbst, deine Kinder oder andere Personen anmelden, auch mehrere
@@ -327,7 +370,24 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
             ))}
 
             <div>
-              <p className="text-sm font-semibold text-brand-900">Person hinzufügen</p>
+              {count === 0 ? (
+                <p className="text-sm font-semibold text-brand-900">Person hinzufügen</p>
+              ) : (
+                <>
+                  <p className="text-sm font-semibold text-brand-900">Weitere Person anmelden (optional)</p>
+                  {/* Ohne diesen Hinweis meinten Teilnehmer, sie muessten sich hier noch einmal
+                      selbst eintragen. */}
+                  <p className="mt-1 text-sm text-brand-900/75">
+                    {selectedSelf
+                      ? "Du bist oben schon eingetragen und musst dich nicht noch einmal anmelden."
+                      : count === 1
+                        ? "Die Person oben ist schon eingetragen."
+                        : "Die Personen oben sind schon eingetragen."}{" "}
+                    Füge hier nur weitere Personen hinzu, die ebenfalls teilnehmen sollen, sonst
+                    einfach auf „Weiter“.
+                  </p>
+                </>
+              )}
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
                 {!hasSelf && (
                   <AddButton title="Mich selbst" hint="Ich nehme teil" onClick={() => addDraft("SELF")} />
@@ -347,9 +407,13 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
 
             <div className="flex items-center justify-between gap-4 border-t border-brand-200 pt-5">
               <p className="text-sm text-brand-900/75" aria-live="polite">
-                {count === 0
-                  ? "Noch niemand ausgewählt"
-                  : `${count} Teilnehmer ausgewählt`}
+                {count === 0 ? (
+                  "Noch niemand ausgewählt"
+                ) : (
+                  <>
+                    Wird angemeldet: <strong>{joinNames(chosenNames)}</strong>
+                  </>
+                )}
               </p>
               <button type="button" onClick={goToSummary} className={PRIMARY_BUTTON}>
                 Weiter
