@@ -44,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             },
             { href: "/teacher/termine", label: "Termine", icon: "calendar" },
             { href: "/admin/foerdertopf", label: "Fördertopf", icon: "heart" },
+            { href: "/admin/kalkulation", label: "Kalkulation", icon: "chart" },
             { href: "/admin/emails", label: "E-Mail-Texte", icon: "template" },
           ],
         },

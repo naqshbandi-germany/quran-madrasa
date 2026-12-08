@@ -111,6 +111,10 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   für alle): kostenlos (`freeEnrollment`) oder mit Eigenanteil (eigenes Abo zum Eigenanteil). Link einmal nutzbar.
 - Variablen (öffentlich, nicht geheim): `STRIPE_SADAQA_PRODUCT_ID`, `STRIPE_SUPPORT_PRODUCT_ID`. Ohne sie
   erscheinen Sadaqa-Kasten und Förderformular nicht.
+- **Kalkulation:** `/admin/kalkulation` (nur Admins, Branch `feature/kalkulation`): Preise, Stundensätze, Stunden,
+  Teilnehmer je Kurs, Familienmix, Fixkosten, Gebühren und erwartete Förderung; rechnet live, zeigt je Kurs die
+  nötigen Teilnehmer und den nötigen Preis, Export als CSV für Excel. Die Annahmen stehen nur in der Datenbank
+  (`CalculationScenario`), nicht im Code.
 - Offen: Satzung (Begriff „Fördermitglied“), Gemeinnützigkeit und Zuwendungsbestätigungen (Steuerberater).
 
 ## Offene Punkte

@@ -803,3 +803,13 @@ model FundGrant {
 
   @@index([courseId])
 }
+
+// Kalkulation im Admin-Bereich (/admin/kalkulation): gespeicherter Stand der Eingaben
+// (Stundensaetze, Fixkosten, geplante Teilnehmer, Familienmix usw.) als JSON, siehe
+// src/lib/calculation.ts. Ein Datensatz (id "main").
+model CalculationScenario {
+  id          String   @id @default("main")
+  data        Json     @default("{}")
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
