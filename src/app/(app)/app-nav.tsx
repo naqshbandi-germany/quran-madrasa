@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { GridIcon, LibraryIcon, MailIcon, XIcon } from "@/components/icons";
 import { AppSignOutButton } from "./app-sign-out-button";
 
-export type NavIcon = "grid" | "book" | "users" | "template" | "library" | "mail" | "bell" | "student" | "calendar" | "heart";
+export type NavIcon = "grid" | "book" | "users" | "template" | "library" | "mail" | "bell" | "student" | "calendar" | "heart" | "chart";
 // badge: Zahl neben dem Eintrag, z. B. ungelesene Benachrichtigungen (0 = keine Anzeige).
 export type NavLink = { href: string; label: string; icon: NavIcon; badge?: number };
 // Oberpunkt ohne eigene Seite, klappt seine Unterpunkte auf.
@@ -69,6 +69,12 @@ const ICONS: Record<NavIcon, React.ReactNode> = {
     <Svg>
       <path d="M22 10 12 5 2 10l10 5 10-5Z" />
       <path d="M6 12v5c3 2 9 2 12 0v-5" />
+    </Svg>
+  ),
+  chart: (
+    <Svg>
+      <path d="M3 3v18h18" />
+      <path d="M7 15v2M12 10v7M17 6v11" />
     </Svg>
   ),
   heart: (

@@ -11,6 +11,7 @@ const STATIC_LABELS: Record<string, string> = {
   "/admin/emails": "E-Mail-Texte",
   "/admin/konten": "Konten",
   "/admin/foerdertopf": "Fördertopf",
+  "/admin/kalkulation": "Kalkulation",
   "/admin/lehrer": "Lehrer",
   "/admin/admins": "Admins",
   "/admin/benachrichtigungen": "Benachrichtigungen",
