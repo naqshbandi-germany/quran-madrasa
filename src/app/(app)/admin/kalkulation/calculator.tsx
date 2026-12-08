@@ -183,7 +183,7 @@ function downloadCsv(input: CalcInput) {
   const r = calculate(input);
   const e = (c: number | null) => (c == null ? "" : Math.round(c) / 100);
   const lines: (string | number)[][] = [
-    ["Kurs", "aktiv", "Preis/Platz (Ø)", "Stundensatz", "Stunden/Monat", "Teilnehmer", "davon Förderplätze", "Höchstzahl", "Einnahmen", "Gebühren", "Lehrkraft", "Fixkostenanteil", "Ergebnis inkl. Fixkosten", "nötig (Lehrkraft)", "nötig (mit Fixkosten)", "Preis nötig"],
+    ["Kurs", "aktiv", "Preis/Platz (Ø)", "Stundensatz", "Stunden/Monat", "Teilnehmer", "davon Förderplätze", "Höchstzahl", "Einnahmen", "Gebühren", "Lehrkraft", "Fixkostenanteil", "Ergebnis inkl. Fixkosten", "nötig (Lehrkraft)", "nötig (mit Fixkosten)", "Preis nötig", "Ausgleich allein hier"],
     ...r.courses.map((c) => [
       c.title,
       c.active ? "ja" : "nein",
@@ -201,6 +201,7 @@ function downloadCsv(input: CalcInput) {
       c.breakEvenTeacher ?? "",
       c.breakEvenFull ?? "",
       e(c.priceNeededCents),
+      c.extraToBalance ?? "",
     ]),
     [],
     ["Fixkosten"],
@@ -289,7 +290,8 @@ export function Calculator({
             ]
               .filter(Boolean)
               .join(" oder ")}
-            . Welcher Kurs wie viele Teilnehmer braucht, zeigt das Diagramm.
+            . Die Spalte „Ausgleich hier“ zeigt, wie viele Teilnehmer zusätzlich allein in einem Kurs reichen würden,
+            zum Beispiel in einem Wissenskurs statt in den Kinderkursen.
           </p>
         )}
       </section>
@@ -305,7 +307,7 @@ export function Calculator({
           </p>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[60rem] text-left text-sm">
+          <table className="w-full min-w-[66rem] text-left text-sm">
             <thead className="border-b border-brand-200 text-xs text-brand-700">
               <tr>
                 <th className="py-2 pr-2 font-medium">Mit</th>
@@ -318,6 +320,9 @@ export function Calculator({
                 <th className="py-2 pr-2 text-right font-medium">Ergebnis / Monat</th>
                 <th className="py-2 pr-2 text-right font-medium">nötig</th>
                 <th className="py-2 pr-2 text-right font-medium">Preis nötig</th>
+                <th className="py-2 pr-2 text-right font-medium" title="Zusätzliche zahlende Teilnehmer allein in diesem Kurs, die das Minus insgesamt ausgleichen">
+                  Ausgleich hier
+                </th>
                 <th className="py-2" />
               </tr>
             </thead>
@@ -434,6 +439,16 @@ export function Calculator({
                     </td>
                     <td className="py-2 pr-2 text-right align-top tabular-nums" title="Preis pro Platz, bei dem sich der Kurs mit den geplanten Teilnehmern trägt (inkl. Fixkostenanteil)">
                       {c.priceNeededCents != null ? euro(c.priceNeededCents) : "–"}
+                    </td>
+                    <td className="py-2 pr-2 text-right align-top tabular-nums">
+                      {c.extraToBalance != null ? `+${c.extraToBalance}` : "–"}
+                      {c.extraToBalance != null && (
+                        <span className="block text-xs text-brand-600">
+                          {c.maxParticipants != null && c.participants + c.extraToBalance > c.maxParticipants
+                            ? "über Höchstzahl"
+                            : `dann ${c.participants + c.extraToBalance}`}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 text-right align-top">
                       {!c.courseId && (

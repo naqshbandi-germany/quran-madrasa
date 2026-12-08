@@ -80,6 +80,9 @@ export type CourseResult = CalcCourse & {
   breakEvenFull: number | null;
   // Preis pro Platz, der bei den geplanten Teilnehmern Lehrkraft und Fixkostenanteil deckt
   priceNeededCents: number | null;
+  // Bei einem Minus insgesamt: so viele zusaetzliche zahlende Teilnehmer allein in diesem Kurs
+  // gleichen es aus (null = kein Minus oder ein Platz bringt nichts ein)
+  extraToBalance: number | null;
 };
 
 export type CalcResult = {
@@ -137,6 +140,7 @@ export function calculate(input: CalcInput): CalcResult {
       breakEvenTeacher: breakEven(teacherCostCents),
       breakEvenFull: breakEven(teacherCostCents + fixedShareCents),
       priceNeededCents: priceNeeded,
+      extraToBalance: null,
     };
   });
 
@@ -150,6 +154,9 @@ export function calculate(input: CalcInput): CalcResult {
 
   let gap: CalcResult["gap"] = null;
   if (resultCents < 0) {
+    for (const c of courses) {
+      if (c.active && c.netPerPlaceCents > 0) c.extraToBalance = Math.ceil(-resultCents / c.netPerPlaceCents - 1e-9);
+    }
     const familyNet = net(family.perPlaceCents, family.placesPerPayment, input);
     const fixed = counted.filter((c) => !c.family && c.netPerPlaceCents > 0);
     const fixedNet = fixed.length > 0 ? fixed.reduce((s, c) => s + c.netPerPlaceCents, 0) / fixed.length : 0;
