@@ -19,6 +19,7 @@ import {
   feedbackPath,
   feedbackToken,
   findSessionsDueForFeedback,
+  notifyNewFeedback,
   prepareFeedbackRequests,
 } from "@/lib/session-feedback";
 import { sendTrialReminders } from "@/lib/trial-lessons";
@@ -245,6 +246,12 @@ export async function POST(request: Request) {
     return 0;
   });
 
+  // Neues Feedback an Lehrkraft und Admins melden (gesammelt pro Stunde)
+  const feedbackNotifications = await notifyNewFeedback().catch((err) => {
+    console.error("Benachrichtigungen ueber neues Feedback fehlgeschlagen:", err);
+    return 0;
+  });
+
   const deletedFeedbackRecordings = await deleteExpiredFeedbackRecordings().catch((err) => {
     console.error("Abgelaufene Sprachnachrichten zum Feedback konnten nicht geloescht werden:", err);
     return 0;
@@ -254,6 +261,7 @@ export async function POST(request: Request) {
     deletedSamples,
     deletedFeedbackRecordings,
     feedbackEmails,
+    feedbackNotifications,
     deletedTrialSamples,
     sessions24h: sessions24h.length,
     sessions1h: sessions1h.length,

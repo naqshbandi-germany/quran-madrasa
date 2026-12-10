@@ -539,6 +539,7 @@ enum NotificationType {
   PAYMENT_FAILED
   READING_SAMPLE_UPLOADED
   WAITLIST_JOINED
+  SESSION_FEEDBACK_RECEIVED
 }
 
 // Ein Ereignis (z. B. "neuer Teilnehmer angemeldet"). Kein Fremdschluessel auf Kurs oder
@@ -675,6 +676,10 @@ model SessionFeedback {
   comments      Json         @default("{}")
   // Erste Antwort (null = Link noch nicht genutzt)
   answeredAt    DateTime?
+  // Lehrkraft und Admins ueber das Feedback benachrichtigt (gesammelt im Erinnerungs-Cron)
+  notifiedAt    DateTime?
+  // Von der Lehrkraft des Kurses angesehen (Seite "Stunde auswerten"); null = neu
+  seenAt        DateTime?
   updatedAt     DateTime     @updatedAt
 
   recordings SessionFeedbackRecording[]

@@ -5,6 +5,8 @@ import { NotificationsFeed } from "@/components/notifications-feed";
 import { prisma } from "@/lib/prisma";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { ROW_ACTION } from "@/components/row-action";
+import { NewFeedbackLink } from "@/components/new-feedback-link";
+import { unseenFeedback } from "@/lib/session-feedback";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export default async function TeacherPage() {
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { enrollments: true } } },
   });
+  const unseen = await unseenFeedback(courses.map((c) => c.id));
 
   return (
     <div className="space-y-8">
@@ -59,6 +62,9 @@ export default async function TeacherPage() {
                   <p className="text-sm text-brand-600">
                     <CourseStatusBadge course={course} /> {course._count.enrollments} eingeschriebene Schüler
                   </p>
+                  <div className="mt-1">
+                    <NewFeedbackLink courseId={course.id} unseen={unseen} />
+                  </div>
                 </div>
                 <Link href={`/teacher/courses/${course.id}`} className={ROW_ACTION}>
                   Verwalten
