@@ -1,3 +1,4 @@
+import { MarkFeedbackSeen } from "@/components/mark-feedback-seen";
 import { nameWithMuslimName } from "@/lib/course-manage";
 import { prisma } from "@/lib/prisma";
 import {
@@ -89,7 +90,7 @@ function RatingSummary({ label, values }: { label: string; values: (number | nul
         const count = given.filter((v) => v === n).length;
         return (
           <div key={n} className="flex items-center gap-2 text-xs text-brand-700" title={`${n} Sterne: ${count}`}>
-            <span className="w-6 shrink-0 text-right">{n} ★</span>
+            <span className="w-8 shrink-0 whitespace-nowrap text-right">{n} ★</span>
             <div className="h-2 flex-1 rounded bg-brand-100">
               {count > 0 && (
                 <div className="h-2 rounded bg-amber-500" style={{ width: `${(count / given.length) * 100}%` }} />
@@ -234,12 +235,6 @@ export async function SessionFeedbackList({
       </p>
     );
   }
-  if (markSeen && rows.some((r) => !r.seenAt)) {
-    await prisma.sessionFeedback.updateMany({
-      where: { id: { in: rows.filter((r) => !r.seenAt).map((r) => r.id) } },
-      data: { seenAt: new Date() },
-    });
-  }
 
   // Ohne Namen nach dem zufaelligen Ende der ID sortieren, damit die Reihenfolge weder die
   // Einschreibung noch den Zeitpunkt der Antwort verraet.
@@ -249,6 +244,7 @@ export async function SessionFeedbackList({
 
   return (
     <div className="space-y-5">
+      {markSeen && rows.some((r) => !r.seenAt) && <MarkFeedbackSeen sessionId={sessionId} />}
       <p className="text-sm text-brand-700">
         {feedbacks.length} von {requested} angefragten Teilnehmern haben geantwortet.
         {!showNames && feedbacks.length > 0 && " Die Antworten werden dir ohne Namen gezeigt."}
