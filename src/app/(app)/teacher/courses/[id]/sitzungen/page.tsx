@@ -21,7 +21,7 @@ import { convertSeriesZone, dateKey, formatSeriesPeriod, formatSeriesTimes, seri
 import { endSeries, startCourse } from "@/lib/series-actions";
 import { deleteClassSession, updateClassSession } from "@/lib/teacher-actions";
 import { teacherTimeZone, timeZoneLabel } from "@/lib/time-zones";
-import { formatRating } from "@/lib/session-feedback";
+import { formatRating, unseenFeedback } from "@/lib/session-feedback";
 import { resolveViewTimeZone } from "@/lib/view-time-zone";
 import { JumpToButton } from "@/components/jump-to-button";
 import { SubmitButton } from "@/components/submit-button";
@@ -49,7 +49,7 @@ type SessionData = {
   cancelledAt: Date | null;
   _count: { evaluations: number };
   // Feedback der Teilnehmer (nur Stunden mit mindestens einer Antwort)
-  feedback?: { count: number; content: number | null; tech: number | null };
+  feedback?: { count: number; content: number | null; tech: number | null; unseen: number };
 };
 
 // Aendert sich ein Wert, wird die Zeile neu aufgebaut und das Bearbeiten-Formular klappt zu.
@@ -96,6 +96,9 @@ function SessionSummary({ s, courseId, isUpcoming, timeZone }: { s: SessionData;
             <span className="text-amber-500">★</span> {formatRating(s.feedback.tech)} ({s.feedback.count}{" "}
             {s.feedback.count === 1 ? "Antwort" : "Antworten"})
           </Link>
+          {s.feedback.unseen > 0 && (
+            <span className="ml-2 bg-azure-800 px-1.5 py-0.5 text-xs font-semibold text-white">{s.feedback.unseen} neu</span>
+          )}
         </p>
       )}
     </div>
@@ -263,7 +266,13 @@ export default async function CourseSessionsPage({
       { count: f._count._all, content: f._avg.contentRating, tech: f._avg.techRating },
     ]),
   );
-  const sessions = rawSessions.map((s) => ({ ...s, feedback: feedbackBySession.get(s.id) }));
+  // Feedback, das die Lehrkraft noch nicht angesehen hat (Hinweis oben und "neu" an der Stunde)
+  const newFeedback = await unseenFeedback([id]);
+  const unseenBySession = new Map(newFeedback.map((f) => [f.id, f.count]));
+  const sessions = rawSessions.map((s) => {
+    const stats = feedbackBySession.get(s.id);
+    return { ...s, feedback: stats ? { ...stats, unseen: unseenBySession.get(s.id) ?? 0 } : undefined };
+  });
   const unheardSamples = unheardReading + unheardInvited;
   // Serien gelten in der Ortszeit der Lehrkraft des Kurses.
   const courseTimeZone = teacherTimeZone(teacher ?? { timeZone: null });
@@ -307,6 +316,24 @@ export default async function CourseSessionsPage({
         </p>
       )}
       <TimeZoneNotice timeZone={viewTimeZone} ownTimeZone={ownTimeZone} showingOwn={showingOwn} />
+
+      {newFeedback.length > 0 && (
+        <section id="neues-feedback" className="scroll-mt-6 space-y-2 border border-azure-800/30 bg-azure-50 px-4 py-3 text-sm">
+          <h2 className="font-semibold text-azure-800">Neues Feedback der Teilnehmer</h2>
+          <ul className="space-y-1">
+            {newFeedback.map((f) => (
+              <li key={f.id}>
+                <Link href={`/teacher/courses/${course.id}/sitzungen/${f.id}#feedback`} className="font-medium text-azure-800 underline">
+                  {f.title} am {formatDateTime(f.startsAt, viewTimeZone)}
+                </Link>{" "}
+                <span className="text-brand-700">
+                  ({f.count} {f.count === 1 ? "neue Antwort" : "neue Antworten"})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <StickyOnScroll
         title={course.title}
@@ -496,7 +523,7 @@ export default async function CourseSessionsPage({
           ))}
         </ul>
         {pastSessions.length > 0 && (
-          <details className="text-sm">
+          <details className="text-sm" open={newFeedback.length > 0}>
             <summary className="cursor-pointer font-medium text-brand-700">
               Vergangene Stunden ({pastSessions.length})
             </summary>

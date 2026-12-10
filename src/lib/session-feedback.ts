@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { normalizeEmail, optedOutEmails } from "@/lib/email-optout";
 import { groupRecipients } from "@/lib/enrollment-recipients";
+import { recordEvent } from "@/lib/notifications";
 import { deleteSampleAudio, READING_SAMPLE_RETENTION_DAYS } from "@/lib/reading-samples";
 
 // Feedback der Teilnehmer zu einer Stunde (ClassSession). Nach der Stunde bekommt jeder
@@ -56,6 +57,27 @@ export const TECH_QUESTIONS = [
   { key: "geraet", short: "Gerät", label: "Mit welchem Gerät warst du dabei?", options: [["handy", "Handy"], ["tablet", "Tablet"], ["computer", "Computer"]] },
 ] as const satisfies readonly FeedbackQuestion[];
 
+// Bewertung einer Antwort fuer die Balken der Auswertung: gewuenscht (good), Abweichung (mid),
+// Problem (bad), trifft nicht zu (none); beim Geraet nur Kategorien (cat0-2).
+export type AnswerTone = "good" | "mid" | "bad" | "none" | "cat0" | "cat1" | "cat2";
+
+const ANSWER_TONES: Record<string, Record<string, AnswerTone>> = {
+  niveau: { leicht: "mid", passend: "good", schwer: "mid" },
+  tempo: { langsam: "mid", passend: "good", schnell: "mid" },
+  erklaerungen: { ja: "good", teilweise: "mid", nein: "bad" },
+  rezitieren: { genug: "good", zu_wenig: "bad", nicht_gewollt: "none" },
+  tafel: { ja: "good", teilweise: "mid", nein: "bad", keine: "none" },
+  stoff: { weniger: "mid", passend: "good", mehr: "mid" },
+  verbindung: { ja: "good", aussetzer: "mid", probleme: "bad" },
+  ton: { gut: "good", manchmal: "mid", schwer: "bad" },
+  internet: { gut: "good", mittel: "mid", schwach: "bad" },
+  geraet: { handy: "cat0", tablet: "cat1", computer: "cat2" },
+};
+
+export function answerTone(questionKey: string, value: string): AnswerTone {
+  return ANSWER_TONES[questionKey]?.[value] ?? "none";
+}
+
 // Freie Felder ohne Auswahl: allgemeine Nachricht an die Lehrkraft und Beschreibung technischer Probleme.
 export const FREE_TOPICS = { general: "allgemein", tech: "technik" } as const;
 
@@ -74,6 +96,8 @@ export const MAX_COMMENT_LENGTH = 2000;
 export const MAX_RECORDINGS_PER_FEEDBACK = 3;
 // Bitte um Feedback hoechstens einmal pro Woche und Teilnehmer
 const REQUEST_INTERVAL_DAYS = 6;
+// Benachrichtigung der Lehrkraft so lange nach der ersten Antwort
+const NOTIFY_DELAY_MIN = 30;
 // So lange nach dem Ende der Stunde laesst sich das Feedback abgeben oder aendern
 export const FEEDBACK_OPEN_DAYS = 7;
 // Bitte geht etwa 30 Minuten nach dem Ende der Stunde raus
@@ -266,6 +290,80 @@ export async function prepareFeedbackRequests(sessionId: string, now = new Date(
     requests.push({ enrollment, feedbackId: feedback.id });
   }
   return { classSession, requests };
+}
+
+// --- Benachrichtigung der Lehrkraft --------------------------------------------------------
+
+// Neues Feedback gesammelt melden (Erinnerungs-Cron): pro Stunde ein Ereignis "Neues Feedback"
+// an Lehrkraft und Admins, sobald die erste Antwort mindestens 30 Minuten zurueckliegt (dann
+// ist das Formular meist fertig ausgefuellt). Ohne Namen der Teilnehmer. Aeltere Antworten
+// (z. B. vor Einfuehrung der Benachrichtigung) werden nicht nachgemeldet.
+export async function notifyNewFeedback(now = new Date()) {
+  const pending = await prisma.sessionFeedback.findMany({
+    where: {
+      notifiedAt: null,
+      answeredAt: {
+        lte: new Date(now.getTime() - NOTIFY_DELAY_MIN * 60_000),
+        gte: new Date(now.getTime() - 3 * 24 * 3600_000),
+      },
+    },
+    orderBy: { id: "asc" },
+    select: {
+      id: true,
+      contentRating: true,
+      techRating: true,
+      session: { select: { id: true, title: true, startsAt: true, courseId: true, course: { select: { title: true } } } },
+    },
+  });
+  const bySession = new Map<string, typeof pending>();
+  for (const f of pending) bySession.set(f.session.id, [...(bySession.get(f.session.id) ?? []), f]);
+
+  for (const group of bySession.values()) {
+    const { session } = group[0];
+    await recordEvent({
+      type: "SESSION_FEEDBACK_RECEIVED",
+      dedupeKey: `session-feedback:${session.id}:${group[0].id}`,
+      courseId: session.courseId,
+      data: {
+        course: session.course.title,
+        sessionId: session.id,
+        sessionTitle: session.title,
+        sessionStartsAt: session.startsAt.toISOString(),
+        count: group.length,
+        contentAvg: averageRating(group.map((f) => f.contentRating)),
+        techAvg: averageRating(group.map((f) => f.techRating)),
+      },
+    });
+    await prisma.sessionFeedback.updateMany({ where: { id: { in: group.map((f) => f.id) } }, data: { notifiedAt: now } });
+  }
+  return bySession.size;
+}
+
+// Neues, von der Lehrkraft noch nicht angesehenes Feedback eines oder mehrerer Kurse
+// (Hinweis in Kursliste und Kursverwaltung), je Stunde mit Zahl der Antworten.
+export async function unseenFeedback(courseIds: string[]) {
+  if (courseIds.length === 0) return [];
+  const rows = await prisma.sessionFeedback.groupBy({
+    by: ["sessionId"],
+    where: { seenAt: null, answeredAt: { not: null }, session: { courseId: { in: courseIds } } },
+    _count: { _all: true },
+  });
+  if (rows.length === 0) return [];
+  const sessions = await prisma.classSession.findMany({
+    where: { id: { in: rows.map((r) => r.sessionId) } },
+    select: { id: true, title: true, startsAt: true, courseId: true },
+    orderBy: { startsAt: "desc" },
+  });
+  const counts = new Map(rows.map((r) => [r.sessionId, r._count._all]));
+  return sessions.map((s) => ({ ...s, count: counts.get(s.id) ?? 0 }));
+}
+
+// Die Lehrkraft des Kurses hat das Feedback einer Stunde angesehen.
+export async function markFeedbackSeen(sessionId: string) {
+  await prisma.sessionFeedback.updateMany({
+    where: { sessionId, seenAt: null, answeredAt: { not: null } },
+    data: { seenAt: new Date() },
+  });
 }
 
 // --- Aufbewahrung -------------------------------------------------------------------------

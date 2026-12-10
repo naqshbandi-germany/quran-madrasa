@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPES = [
   "READING_SAMPLE_UPLOADED",
   "WAITLIST_JOINED",
   "PAYMENT_FAILED",
+  "SESSION_FEEDBACK_RECEIVED",
 ] as const;
 
 export type NotificationTypeKey = (typeof NOTIFICATION_TYPES)[number];
@@ -57,6 +58,12 @@ export const NOTIFICATION_TYPE_INFO: Record<
     audience: "course",
     emailByDefault: false,
   },
+  SESSION_FEEDBACK_RECEIVED: {
+    label: "Neues Feedback zu einer Stunde",
+    description: "Teilnehmer haben nach einer Stunde Feedback gegeben (gesammelt, ohne Namen).",
+    audience: "course",
+    emailByDefault: true,
+  },
   PAYMENT_FAILED: {
     label: "Zahlung fehlgeschlagen",
     description: "Stripe konnte eine Abo-Zahlung nicht einziehen (nur für Admins).",
@@ -93,7 +100,18 @@ export type EventData = {
   trialStartsAt?: string;
   // Hoerprobe zu einer Kurseinladung (ohne Konto, noch nicht angemeldet)
   invitation?: boolean;
+  // Feedback zu einer Stunde: Stunde, Zahl der neuen Antworten und Durchschnittssterne
+  sessionId?: string;
+  sessionTitle?: string;
+  sessionStartsAt?: string;
+  count?: number;
+  contentAvg?: number | null;
+  techAvg?: number | null;
 };
+
+function stars(value: number | null | undefined) {
+  return typeof value === "number" ? value.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "–";
+}
 
 function names(data: EventData) {
   const list = data.participants ?? [];
@@ -163,6 +181,18 @@ export function describeEvent(type: NotificationTypeKey, data: EventData): { tit
         title: `Warteliste: ${data.course ?? "Kurs"}`,
         detail: `${data.owner ?? "Jemand"} hat sich in die Warteliste für ${course} eingetragen.`,
       };
+    case "SESSION_FEEDBACK_RECEIVED": {
+      const count = data.count ?? 1;
+      const when = data.sessionStartsAt
+        ? ` vom ${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(new Date(data.sessionStartsAt))}`
+        : "";
+      return {
+        title: `Neues Feedback: ${data.course ?? "Kurs"}`,
+        detail: `${count === 1 ? "Ein Teilnehmer hat" : `${count} Teilnehmer haben`} Feedback zur Stunde „${
+          data.sessionTitle ?? "Stunde"
+        }“${when} gegeben. Inhalt ★ ${stars(data.contentAvg)}, Technik ★ ${stars(data.techAvg)}.`,
+      };
+    }
     case "PAYMENT_FAILED":
       return {
         title: `Zahlung fehlgeschlagen${data.course ? `: ${data.course}` : ""}`,
@@ -188,6 +218,9 @@ export function eventHref(
   if (!courseId) return null;
   if (type === "READING_SAMPLE_UPLOADED") {
     return participantId ? `${studentHref(participantId)}#hoerproben` : `/teacher/courses/${courseId}/leseproben`;
+  }
+  if (type === "SESSION_FEEDBACK_RECEIVED" && data.sessionId) {
+    return `/teacher/courses/${courseId}/sitzungen/${data.sessionId}#feedback`;
   }
   if (type === "WAITLIST_JOINED") return `/teacher/courses/${courseId}#warteliste`;
   if (participantId && (type === "ENROLLMENT_CREATED" || type === "SUBSCRIPTION_CANCELED")) {
