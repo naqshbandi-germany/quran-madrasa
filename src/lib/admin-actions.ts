@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { auth } from "@/auth";
 import { generateAccessCode } from "@/lib/course-access";
+import { explainFamilyPrice, loadFamilyTiers } from "@/lib/family-pricing";
 import { isPlaceholderEmail } from "@/lib/teacher-admin";
 import { DEFAULT_TIME_ZONE, isKnownTimeZone } from "@/lib/time-zones";
 import type { ActionResult } from "@/lib/account-actions";
@@ -238,6 +239,15 @@ export async function updateCourseSettings(formData: FormData): Promise<ActionRe
     };
   }
 
+  // Familienpreis braucht einen gestaffelten Stripe-Preis (sonst stimmt die Anzeige nicht).
+  if (formData.get("familyPricing") === "on" && parsed.stripePriceId && !(await loadFamilyTiers(parsed.stripePriceId))) {
+    return {
+      ok: false,
+      message: `Nicht gespeichert: Der Stripe-Preis ${parsed.stripePriceId} taugt nicht als Familienpreis. ${await explainFamilyPrice(parsed.stripePriceId)} Nötig ist ein Preis mit Preismodell „Gestaffelt“, monatlich, im selben Stripe-Konto bzw. derselben Sandbox wie der Schlüssel der Website.`,
+      errors: { stripePriceId: "Kein gestaffelter Preis." },
+    };
+  }
+
   const course = await prisma.course.findUnique({ where: { id: parsed.courseId } });
   if (!course) return { ok: false, message: "Diesen Kurs gibt es nicht mehr." };
   await prisma.course.update({
@@ -249,6 +259,8 @@ export async function updateCourseSettings(formData: FormData): Promise<ActionRe
       signupFeePriceId: parsed.signupFee ? parsed.signupFeePriceId : null,
       // Das Formular in der Kursverwaltung (Reiter Einstellungen) hat kein Feld dafuer.
       ...(formData.has("maxParticipants") ? { maxParticipants: parsed.maxParticipants } : {}),
+      // Nur Formulare mit dem Schalter (Reiter Einstellungen) aendern den Familienpreis.
+      ...(formData.has("familyPricingField") ? { familyPricing: formData.get("familyPricing") === "on" } : {}),
       isHidden: parsed.isHidden,
       ...(parsed.teacherId ? { teacherId: parsed.teacherId } : {}),
       accessCode: parsed.isHidden ? (course.accessCode ?? generateAccessCode()) : course.accessCode,

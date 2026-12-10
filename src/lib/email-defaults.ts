@@ -677,6 +677,29 @@ export const EMAIL_TEMPLATES = {
       footer: ENROLLED_FOOTER,
     },
   },
+  support_welcome: {
+    label: "Fördermitgliedschaft: Danke und Verwalten-Link",
+    group: "Zahlung und Abo",
+    description:
+      "Nach dem Abschluss einer Fördermitgliedschaft (und wenn jemand den Link auf /foerdern neu anfordert). Der Button führt zur Seite, auf der man Betrag und Zahlungsart ändert oder kündigt.",
+    placeholders: [
+      NAME,
+      { key: "betrag", label: "Monatlicher Förderbeitrag", example: "10,00 €" },
+      { key: "link", label: "Persönlicher Link zum Verwalten (Ziel des Buttons)", example: "https://www.islamunterfreunden.de/foerdern/verwalten/abc123" },
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: "Danke für deine Förderung",
+      body: [
+        GREETING,
+        "jazakAllahu khayran für deine Fördermitgliedschaft über **{{betrag}} im Monat**. Dein Beitrag fließt in unseren Fördertopf, aus dem wir Familien mit wenig Geld einen Platz im Unterricht ermöglichen.",
+        "Über den Button kannst du deine Förderung jederzeit ansehen, die Zahlungsart ändern oder sie beenden. Bitte bewahre diese Mail auf, der Link ist persönlich.",
+      ].join("\n\n"),
+      buttonLabel: "Förderung verwalten",
+      footer: CONTACT_FOOTER,
+    },
+  },
 } as const satisfies Record<string, TemplateDefinition>;
 
 export type EmailTemplateKey = keyof typeof EMAIL_TEMPLATES;
@@ -694,6 +717,11 @@ export const STUDENT_INVITE_HINTS = {
   free: "Die Teilnahme ist für dich kostenlos.",
   paid: "Die Anmeldung und Bezahlung erledigst du direkt über den Link.",
 } as const;
+
+// Hinweis in der Kurseinladung fuer einen vergünstigten Platz aus dem Foerdertopf.
+export function reducedInviteHint(ownShare: string) {
+  return `Für dich gilt ein vergünstigter Beitrag von ${ownShare} im Monat. Die Anmeldung und Bezahlung erledigst du direkt über den Link.`;
+}
 
 // Mails, die eine Lehrkraft selbst ausloest. Fuer diese kann sie eigene Vorlagen speichern
 // (Lehrer-Bereich "Mailvorlagen") und sieht vor dem Versand eine Vorschau.

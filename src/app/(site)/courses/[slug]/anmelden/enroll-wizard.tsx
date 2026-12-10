@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckboxField } from "@/components/form/checkbox-field";
 import { FloatingField } from "@/components/form/floating-field";
 import { FormAlert } from "@/components/form/form-alert";
+import { familyTierSummary, familyTotalCents, type FamilyTier } from "@/lib/family-tiers";
 import {
   MAX_PARTICIPANTS_PER_ORDER,
   childBirthYearRange,
@@ -43,7 +44,15 @@ type Props = {
   freePlaces: number | null;
   // Einladung "ohne Zahlung": Teilnehmer werden direkt eingetragen, ohne Stripe.
   freeInvitationToken?: string | null;
+  // Quran-Kinderkurs mit Familienpreis: Staffel und schon belegte Plaetze im Familien-Abo
+  family?: { tiers: FamilyTier[]; places: number } | null;
+  // Vergünstigter Platz aus dem Foerdertopf (Einladung): Eigenanteil pro Teilnehmer und Monat
+  reduced?: { token: string; ownShareCents: number } | null;
+  // Preis eines Sadaqa-Platzes pro Monat; null = keine Sadaqa-Plaetze anbieten
+  sadaqaPlaceCents?: number | null;
 };
+
+const SADAQA_CHOICES = [0, 1, 2, 3];
 
 type Draft = { key: number; input: ParticipantInput; errors: ParticipantErrors };
 
@@ -67,8 +76,20 @@ function joinNames(names: string[]) {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} und ${names[names.length - 1]}`;
 }
 
-export function EnrollWizard({ course, account, participants, freePlaces, freeInvitationToken }: Props) {
+export function EnrollWizard({
+  course,
+  account,
+  participants,
+  freePlaces,
+  freeInvitationToken,
+  family = null,
+  reduced = null,
+  sadaqaPlaceCents = null,
+}: Props) {
   const isFree = Boolean(freeInvitationToken);
+  // Sadaqa-Plaetze, die mit dieser Anmeldung verschenkt werden (anonym, monatlich im selben Abo)
+  const [sadaqa, setSadaqa] = useState(0);
+  const offerSadaqa = !isFree && !reduced && sadaqaPlaceCents != null && sadaqaPlaceCents > 0;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   // Eingebetteter Stripe-Checkout (Schritt 3), sobald die Checkout-Session angelegt ist
   const [payment, setPayment] = useState<{ clientSecret: string; sessionId: string; cancelUrl: string } | null>(null);
@@ -93,8 +114,14 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
     drafts.some((d) => d.input.relation === "SELF");
   const hasSelf = participants.some((p) => p.relation === "SELF") || drafts.some((d) => d.input.relation === "SELF");
   const count = selected.size + drafts.length;
-  const total = count * course.priceCents;
-  const fee = course.signupFeeCents && course.signupFeeCents > 0 ? course.signupFeeCents : 0;
+  // Familienpreis: neuer Gesamtbetrag des Familien-Abos und die Erhoehung durch diese Anmeldung.
+  const familyBefore = family ? familyTotalCents(family.tiers, family.places) : 0;
+  const familyAfter = family ? familyTotalCents(family.tiers, family.places + count) : 0;
+  const unitCents = reduced ? reduced.ownShareCents : course.priceCents;
+  const total = family ? familyAfter - familyBefore : count * unitCents;
+  const sadaqaCents = offerSadaqa ? sadaqa * (sadaqaPlaceCents ?? 0) : 0;
+  const money = (cents: number) => formatPrice(cents, course.currency);
+  const fee = !reduced && course.signupFeeCents && course.signupFeeCents > 0 ? course.signupFeeCents : 0;
   const totalFee = count * fee;
 
   // Beim Schrittwechsel die Ueberschrift fokussieren (Screenreader und Tastatur).
@@ -182,7 +209,9 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
         body: JSON.stringify({
           courseId: course.id,
           accessCode: course.accessCode,
-          invitationToken: freeInvitationToken ?? undefined,
+          invitationToken: freeInvitationToken ?? reduced?.token ?? undefined,
+          familyPlaces: family?.places ?? undefined,
+          sadaqaPlaces: offerSadaqa ? sadaqa : 0,
           existingParticipantIds: [...selected],
           newParticipants: drafts.map((draft) => draft.input),
         }),
@@ -250,9 +279,19 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
           "Du bist eingeladen: Die Teilnahme ist für dich kostenlos."
         ) : (
           <>
-            {formatPrice(course.priceCents, course.currency)} pro Teilnehmer und Monat
+            {reduced
+              ? `Vergünstigter Beitrag (Platz aus dem Fördertopf): ${money(reduced.ownShareCents)} pro Teilnehmer und Monat`
+              : family
+                ? `Familienpreis für alle Quran-Kinderkurse zusammen: ${familyTierSummary(family.tiers, money)} pro Monat`
+                : `${formatPrice(course.priceCents, course.currency)} pro Teilnehmer und Monat`}
             {fee > 0 && ` · einmalig ${formatPrice(fee, course.currency)} Anmeldegebühr`} · monatlich
             kündbar
+            {family && family.places > 0 && (
+              <span className="mt-1 block text-sm">
+                Du hast schon {family.places} {family.places === 1 ? "Platz" : "Plätze"} im Familien-Abo (
+                {money(familyBefore)} pro Monat). Neue Plätze kommen dazu.
+              </span>
+            )}
           </>
         )}
       </p>
@@ -265,8 +304,8 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
         {[
           { n: 1, label: "Teilnehmer" },
           { n: 2, label: "Prüfen und anmelden" },
-          // Kostenlose Einladungen brauchen keinen Zahlungsschritt.
-          ...(isFree ? [] : [{ n: 3, label: "Bezahlen" }]),
+          // Dazubuchen ins Familien-Abo und kostenlose Einladungen brauchen keinen Zahlungsschritt.
+          ...(isFree || (family && family.places > 0) ? [] : [{ n: 3, label: "Bezahlen" }]),
         ].map(({ n, label }) => (
           <li
             key={n}
@@ -453,7 +492,7 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
                         "kostenlos"
                       ) : (
                         <>
-                          {formatPrice(course.priceCents, course.currency)} / Monat
+                          {family ? "Familienpreis" : `${money(unitCents)} / Monat`}
                           {fee > 0 && ` + ${formatPrice(fee, course.currency)} einmalig`}
                         </>
                       )}
@@ -461,26 +500,81 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
                   </li>
                 ))}
               </ul>
+              {/* Zurueck zu Schritt 1, um weitere Kinder oder Personen dazuzunehmen */}
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="mt-2 text-sm font-medium text-azure-800 underline underline-offset-2 hover:text-azure-700"
+              >
+                + Weitere Person hinzufügen
+              </button>
               {!isFree && (
               <>
-              <p className="mt-3 flex items-center justify-between border-t border-brand-200 pt-3 font-semibold text-brand-900">
-                <span>Gesamt pro Monat</span>
-                <span>{formatPrice(total, course.currency)}</span>
-              </p>
+              {family ? (
+                <>
+                  <p className="mt-3 flex items-center justify-between border-t border-brand-200 pt-3 font-semibold text-brand-900">
+                    <span>Familien-Abo pro Monat{family.places > 0 ? " (neu)" : ""}</span>
+                    <span>{money(familyAfter)}</span>
+                  </p>
+                  {family.places > 0 && (
+                    <p className="mt-1 flex items-center justify-between text-sm text-brand-900/80">
+                      <span>
+                        bisher {money(familyBefore)}, also {money(total)} mehr pro Monat
+                      </span>
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  {sadaqaCents > 0 && (
+                    <p className="mt-3 flex items-center justify-between border-t border-brand-200 pt-3 text-sm text-brand-900">
+                      <span>
+                        {sadaqa} Sadaqa-{sadaqa === 1 ? "Platz" : "Plätze"} (anonym verschenkt)
+                      </span>
+                      <span>{money(sadaqaCents)} / Monat</span>
+                    </p>
+                  )}
+                  <p className="mt-3 flex items-center justify-between border-t border-brand-200 pt-3 font-semibold text-brand-900">
+                    <span>Gesamt pro Monat</span>
+                    <span>{money(total + sadaqaCents)}</span>
+                  </p>
+                </>
+              )}
+              {family && sadaqaCents > 0 && (
+                <p className="mt-1 flex items-center justify-between font-semibold text-brand-900">
+                  <span>
+                    dazu {sadaqa} Sadaqa-{sadaqa === 1 ? "Platz" : "Plätze"} (anonym verschenkt)
+                  </span>
+                  <span>{money(sadaqaCents)} / Monat</span>
+                </p>
+              )}
               {fee > 0 && (
                 <p className="mt-1 flex items-center justify-between font-semibold text-brand-900">
                   <span>Einmalige Anmeldegebühr</span>
                   <span>{formatPrice(totalFee, course.currency)}</span>
                 </p>
               )}
-              <p className="mt-2 text-sm text-brand-900/75">
-                Monatlich kündbar, keine Mindestlaufzeit. Die Abrechnung erfolgt monatlich über
-                Stripe, die erste Zahlung wird sofort fällig
-                {fee > 0 && " (zusammen mit der Anmeldegebühr)"}.
-              </p>
+              {family && family.places > 0 ? (
+                <p className="mt-2 text-sm text-brand-900/75">
+                  Die neuen Plätze kommen in dein bestehendes Familien-Abo und werden mit der gespeicherten
+                  Zahlungsmethode abgerechnet. Für den Rest des laufenden Monats wird der Unterschied anteilig sofort
+                  berechnet{fee > 0 && " (zusammen mit der Anmeldegebühr)"}. Monatlich kündbar.
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-brand-900/75">
+                  Monatlich kündbar, keine Mindestlaufzeit. Die Abrechnung erfolgt monatlich über
+                  Stripe, die erste Zahlung wird sofort fällig
+                  {fee > 0 && " (zusammen mit der Anmeldegebühr)"}.
+                  {family && " Weitere Kinder oder Kurse mit Familienpreis kommen später in dasselbe Abo."}
+                </p>
+              )}
               </>
               )}
             </div>
+
+            {offerSadaqa && (
+              <SadaqaBox value={sadaqa} onChange={setSadaqa} placePrice={money(sadaqaPlaceCents ?? 0)} />
+            )}
 
             <p className="text-sm text-brand-900/75">
               {isFree
@@ -512,7 +606,11 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
                 pendingLabel="Einen Moment …"
                 className={PRIMARY_BUTTON}
               >
-                {isFree ? "Kostenlos anmelden" : "Zahlungspflichtig anmelden"}
+                {isFree
+                  ? "Kostenlos anmelden"
+                  : family && family.places > 0
+                    ? "Zahlungspflichtig dazubuchen"
+                    : "Zahlungspflichtig anmelden"}
               </ActionButton>
             </div>
           </>
@@ -570,6 +668,56 @@ export function EnrollWizard({ course, account, participants, freePlaces, freeIn
         )}
       </div>
     </div>
+  );
+}
+
+// Gut sichtbarer Hinweis: einen weiteren Platz als Sadaqa verschenken (anonym, monatlich im selben
+// Abo, endet mit der Kuendigung). Daneben der Link zur Foerdermitgliedschaft.
+function SadaqaBox({
+  value,
+  onChange,
+  placePrice,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  placePrice: string;
+}) {
+  return (
+    <fieldset className="border-2 border-gold-400 bg-white p-5">
+      <legend className="px-2 text-lg font-semibold text-azure-800">Einen Platz als Sadaqa verschenken</legend>
+      <p className="text-sm text-brand-900/85">
+        Nicht jede Familie kann sich den Unterricht leisten. Mit einem Sadaqa-Platz schenkst du jemandem mit wenig
+        Geld einen Platz im Unterricht, <strong>anonym</strong>: Niemand erfährt, von wem er kommt. Ein Platz kostet{" "}
+        <strong>{placePrice} im Monat</strong>, wird zusammen mit deinem Abo abgerechnet und endet, wenn du kündigst.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Sadaqa-Plätze">
+        {SADAQA_CHOICES.map((n) => (
+          <label
+            key={n}
+            className={`cursor-pointer border px-4 py-2 text-sm font-medium transition focus-within:outline focus-within:outline-2 focus-within:outline-azure-700 ${
+              value === n ? "border-brass bg-brass text-white" : "border-brand-300 bg-white text-brand-900 hover:bg-brand-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name="sadaqa"
+              value={n}
+              checked={value === n}
+              onChange={() => onChange(n)}
+              className="sr-only"
+            />
+            {n === 0 ? "Nein, danke" : n === 1 ? "1 Platz" : `${n} Plätze`}
+          </label>
+        ))}
+      </div>
+      <p className="mt-3 text-sm text-brand-900/75">
+        Lieber unabhängig vom Kurs helfen?{" "}
+        <Link href="/foerdern" target="_blank" className="font-medium text-azure-800 underline underline-offset-2">
+          Fördermitglied werden
+        </Link>{" "}
+        – mit einem monatlichen Beitrag deiner Wahl für den gemeinsamen Fördertopf.
+      </p>
+    </fieldset>
   );
 }
 

@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 
 import { getAppUrl } from "@/lib/app-url";
 import { accessQuery } from "@/lib/course-access";
-import { STUDENT_INVITE_HINTS } from "@/lib/email-defaults";
+import { formatPrice } from "@/lib/course-labels";
+import { STUDENT_INVITE_HINTS, reducedInviteHint } from "@/lib/email-defaults";
 import { buildEmail, type EmailContentOptions } from "@/lib/email-templates";
 import { hashResetToken } from "@/lib/password-reset";
 import { callName } from "@/lib/names";
@@ -37,6 +38,8 @@ export async function createStudentInvitation(params: {
   trialGuestId?: string | null;
   // Text der Mail (eigene Vorlage bzw. fuer diesen Versand angepasst)
   emailOptions?: EmailContentOptions;
+  // Platz aus dem Foerdertopf: Wert pro Monat und Eigenanteil (0 = kostenlos, dann freeEnrollment)
+  fund?: { valueCents: number; ownShareCents: number; note: string | null } | null;
 }): Promise<{ link: string; mailed: boolean; sampleShareText: string }> {
   const course = await prisma.course.findUniqueOrThrow({ where: { id: params.courseId } });
   const inviter = await prisma.user.findUniqueOrThrow({ where: { id: params.invitedById } });
@@ -56,6 +59,18 @@ export async function createStudentInvitation(params: {
     },
     select: { id: true },
   });
+  if (params.fund) {
+    await prisma.fundGrant.create({
+      data: {
+        courseId: course.id,
+        invitationId: invitation.id,
+        valueCents: params.fund.valueCents,
+        ownShareCents: params.fund.ownShareCents,
+        note: params.fund.note,
+        grantedById: inviter.id,
+      },
+    });
+  }
 
   const link = `${getAppUrl()}${invitationPath(token)}`;
   const sampleToken = params.sampleRequest ? invitationSampleToken(invitation.id) : null;
@@ -68,7 +83,11 @@ export async function createStudentInvitation(params: {
       name: params.name ?? "",
       kurs: course.title,
       von: callName(inviter),
-      hinweis: params.freeEnrollment ? STUDENT_INVITE_HINTS.free : STUDENT_INVITE_HINTS.paid,
+      hinweis: params.freeEnrollment
+        ? STUDENT_INVITE_HINTS.free
+        : params.fund
+          ? reducedInviteHint(formatPrice(params.fund.ownShareCents, course.currency))
+          : STUDENT_INVITE_HINTS.paid,
       link,
       tage: String(STUDENT_INVITE_TTL_DAYS),
       hoerprobe: invitationSampleHtml(params.sampleRequest, sampleToken),
@@ -90,10 +109,14 @@ export async function findValidInvitation(token: string | null | undefined) {
     include: {
       course: true,
       invitedBy: { select: { name: true, muslimName: true } },
+      fundGrant: { select: { id: true, ownShareCents: true, redeemedAt: true } },
     },
   });
   if (!invitation || invitation.expiresAt < new Date()) return null;
-  if (invitation.freeEnrollment && invitation.usedAt) return null;
+  // Ohne Zahlung und Plaetze aus dem Foerdertopf: nur einmal nutzbar.
+  if ((invitation.freeEnrollment || invitation.fundGrant) && (invitation.usedAt || invitation.fundGrant?.redeemedAt)) {
+    return null;
+  }
   return invitation;
 }
 

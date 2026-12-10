@@ -86,9 +86,9 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Familienpreis (Branch `feature/familienpreis`, noch nicht gemergt)
 
-- Nur Kinderkurse: 1 Platz 25 €, 2 Plätze 45 €, ab 3 Plätzen 65 € (Deckel). Staffel gilt über alle
-  Kinderkurse (ein Familien-Abo pro Konto), jeder Kursplatz zählt. In Stripe ein gestaffelter Preis
-  25/20/20/0. Erwachsene zahlen einen festen Preis.
+- Nur Quran-Kinderkurse (Stand 04.12.): 1 Platz 20 €, 2 Plätze 35 €, ab 3 Plätzen 45 € (Deckel; 50 € noch
+  in Prüfung). Staffel gilt über alle Quran-Kinderkurse (ein Familien-Abo pro Konto), jeder Kursplatz zählt.
+  In Stripe ein gestaffelter Preis 20/15/10/0. Andere Kinderkurse und Erwachsene zahlen einen festen Preis.
 - Umsetzung: `Course.familyPricing`, `Subscription.family`, Migration `20261130150000_familienpreis`.
   Abgelehnte Karte beim Dazubuchen: `payment_behavior: error_if_incomplete`, keine Einschreibung.
 - Getestet wird in der Vercel-Vorschau des Branches (eigene Test-DB, Stripe-Testschlüssel als
@@ -97,6 +97,21 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   Offen: drittes Kind in anderem Kurs (65 €, anteilig), abgelehnte Karte, Kündigung.
 - Vor dem Livegang: Live-Test mit eigener Karte (mehrere Szenarien, danach kündigen/erstatten).
   Im Stripe-Kundenportal darf die Menge nicht änderbar sein.
+
+## Fördermodell (Branch `feature/foerdermodell`, baut auf Familienpreis auf, noch nicht gemergt)
+
+- Ziel: Für Familien mit wenig Geld gibt es immer einen Weg zur Teilnahme. Code in `src/lib/fund.ts`.
+- **Sadaqa-Platz:** Bei der Anmeldung (Schritt „Prüfen“) 0–3 Plätze anonym verschenken. Zweite Position im
+  selben Abo (Betrag = Kurspreis eines Platzes), endet mit der Kündigung. Stripe-Produkt ohne festen Preis.
+- **Fördermitgliedschaft:** `/foerdern`, ohne Konto, feste Stufen plus freier Betrag. Verwalten per
+  persönlichem Link aus der Mail (neu anforderbar), weiter ins Stripe-Kundenportal.
+- **Fördertopf:** `/admin/foerdertopf` (nur Admins): Zusagen und vergebene Plätze pro Monat, Eingänge aus
+  bezahlten Rechnungen (Webhook `invoice.paid`), geschätzter Verbrauch. Sadaqa-Geber erscheinen nur als Zahl.
+- **Platz vergeben:** „Schüler einladen“ → „Platz aus dem Fördertopf“ (Lehrkraft für eigene Kurse, Admins
+  für alle): kostenlos (`freeEnrollment`) oder mit Eigenanteil (eigenes Abo zum Eigenanteil). Link einmal nutzbar.
+- Variablen (öffentlich, nicht geheim): `STRIPE_SADAQA_PRODUCT_ID`, `STRIPE_SUPPORT_PRODUCT_ID`. Ohne sie
+  erscheinen Sadaqa-Kasten und Förderformular nicht.
+- Offen: Satzung (Begriff „Fördermitglied“), Gemeinnützigkeit und Zuwendungsbestätigungen (Steuerberater).
 
 ## Offene Punkte
 

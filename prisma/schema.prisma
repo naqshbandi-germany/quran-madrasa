@@ -114,6 +114,8 @@ model User {
   // Nur Admins: E-Mails zu Ereignissen auch fuer Kurse anderer Lehrkraefte (im Feed sehen Admins
   // immer alle Kurse).
   notifyAllCourses Boolean @default(false)
+
+  fundGrants FundGrant[]
 }
 
 // Hochgeladenes Foto fürs Lehrer-Profil, beim Hochladen auf 512 x 512 Pixel verkleinert (ca.
@@ -143,6 +145,10 @@ model Course {
   currency         String     @default("eur")
   // ID des Stripe Price-Objekts (recurring, monatlich) für den Checkout
   stripePriceId    String?
+  // Kinderkurs mit Familienpreis: stripePriceId ist dann ein gestaffelter Stripe-Preis, den alle
+  // Familienpreis-Kurse teilen. Eine Familie hat dafuer ein gemeinsames Abo; jeder Kursplatz
+  // zaehlt als eine Einheit (z. B. 25 € + 20 € + 20 €, danach 0 €; Staffel in Stripe).
+  familyPricing    Boolean    @default(false)
   isPublished      Boolean    @default(false)
   createdAt        DateTime   @default(now())
   // Hoechstzahl der Teilnehmer (Personen, nicht Konten); null = unbegrenzt. Ist der Kurs voll,
@@ -175,6 +181,7 @@ model Course {
   readingSamples ReadingSample[]
   invitations    Invitation[]
   trialLessons   TrialLesson[]
+  fundGrants     FundGrant[]
 }
 
 // Wiederkehrender wöchentlicher Termin eines Kurses (z.B. "Mittwoch 18:00-18:40"),
@@ -356,6 +363,9 @@ model Enrollment {
   createdAt       DateTime      @default(now())
   // Von der Lehrkraft markiert: in die WhatsApp-Gruppe des Kurses aufgenommen.
   whatsappAddedAt DateTime?
+  // Platz aus dem Foerdertopf (kostenlos oder mit Eigenanteil), siehe FundGrant.
+  fundGrantId     String?
+  fundGrant       FundGrant?    @relation(fields: [fundGrantId], references: [id], onDelete: SetNull)
 
   @@unique([participantId, courseId])
 }
@@ -381,13 +391,20 @@ model Subscription {
   id                   String             @id @default(cuid())
   userId               String
   user                 User               @relation(fields: [userId], references: [id])
-  courseId             String
+  // Kurs des Abos; leer beim Familien-Abo (family), das Plaetze in mehreren Kursen bezahlt.
+  courseId             String?
+  // Familien-Abo fuer Familienpreis-Kurse (siehe Course.familyPricing)
+  family               Boolean            @default(false)
   stripeSubscriptionId String             @unique
   status               SubscriptionStatus
   currentPeriodEnd     DateTime
   cancelAtPeriodEnd    Boolean            @default(false)
   // Anzahl der Teilnehmer, die dieses Abo bezahlt (Stripe-Menge der Position).
   quantity             Int                @default(1)
+  // Sadaqa-Plaetze: zweite Position im selben Abo (Produkt STRIPE_SADAQA_PRODUCT_ID), anonym
+  // verschenkt; der Betrag fliesst in den Foerdertopf. Endet mit dem Abo.
+  sadaqaPlaces         Int                @default(0)
+  sadaqaMonthlyCents   Int                @default(0)
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -520,6 +537,9 @@ model Invitation {
   createdAt      DateTime  @default(now())
 
   samples TrialSample[]
+
+  // Platz aus dem Foerdertopf (kostenlos: freeEnrollment, sonst mit Eigenanteil).
+  fundGrant FundGrant?
 
   // Dieselbe Person war schon Gast einer Probestunde (auch ohne E-Mail-Adresse zuordenbar).
   trialGuestId String?
@@ -720,4 +740,71 @@ model EmailSettings {
   optOuts   String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Foerdermodell: Sadaqa-Plaetze und Foerderbeitraege fliessen in einen gemeinsamen Foerdertopf.
+// Daraus vergeben Lehrkraft oder Admin kostenlose oder vergünstigte Plaetze (src/lib/fund.ts).
+
+enum FundSource {
+  SADAQA
+  SUPPORT
+}
+
+// Eingang in den Foerdertopf: der Sadaqa- bzw. Foerderanteil einer bezahlten Stripe-Rechnung
+// (Webhook invoice.paid). Gutschriften (z. B. anteilig bei Aenderungen) sind negativ.
+model FundIncome {
+  id                   String     @id @default(cuid())
+  source               FundSource
+  amountCents          Int
+  stripeInvoiceId      String
+  stripeSubscriptionId String?
+  paidAt               DateTime
+  createdAt            DateTime   @default(now())
+
+  @@unique([stripeInvoiceId, source])
+  @@index([paidAt])
+}
+
+// Foerdermitgliedschaft (monatlicher Beitrag, ohne Konto). Verwaltet wird sie ueber einen
+// persoenlichen Link (/foerdern/verwalten/<token>), der nach dem Abschluss per Mail kommt.
+model SupportMembership {
+  id                   String             @id @default(cuid())
+  stripeSubscriptionId String             @unique
+  stripeCustomerId     String
+  email                String
+  name                 String?
+  amountCents          Int
+  status               SubscriptionStatus
+  cancelAtPeriodEnd    Boolean            @default(false)
+  currentPeriodEnd     DateTime?
+  manageTokenHash      String             @unique
+  welcomeSentAt        DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+}
+
+// Vergebener Platz aus dem Foerdertopf, immer ueber eine Einladung. Eigenanteil 0 = kostenlos.
+// Der Wert pro Monat (Kurspreis minus Eigenanteil, je Teilnehmer) zaehlt gegen den Topf, solange
+// Teilnehmer mit diesem Platz eingeschrieben sind (Enrollment.fundGrantId).
+model FundGrant {
+  id            String      @id @default(cuid())
+  courseId      String
+  course        Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  invitationId  String?     @unique
+  invitation    Invitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  valueCents    Int
+  ownShareCents Int         @default(0)
+  // Private Notiz (nur Lehrkraft des Kurses und Admins)
+  note          String?
+  grantedById   String?
+  grantedBy     User?       @relation(fields: [grantedById], references: [id], onDelete: SetNull)
+  redeemedAt    DateTime?
+  // Gesetzt, sobald niemand mehr ueber diesen Platz eingeschrieben ist.
+  endedAt       DateTime?
+  createdAt     DateTime    @default(now())
+
+  enrollments Enrollment[]
+
+  @@index([courseId])
 }
