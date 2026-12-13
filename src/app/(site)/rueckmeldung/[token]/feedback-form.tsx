@@ -57,7 +57,7 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
     Object.keys(initial.answers).some((k) => contentQuestions.some((q) => q.key === k)),
   );
   const [techOpen, setTechOpen] = useState(Object.keys(initial.answers).some((k) => techQuestions.some((q) => q.key === k)));
-  const [done, setDone] = useState(false);
+  const [finishing, setFinishing] = useState(false);
 
   // Speichern: kurz nach jeder Aenderung den ganzen Stand schicken. Laeuft schon eine Anfrage,
   // wird danach der neueste Stand nachgeschickt.
@@ -65,6 +65,7 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
   const dirty = useRef(false);
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastOk = useRef(true);
 
   const flush = useCallback(async () => {
     if (inFlight.current || !dirty.current) return;
@@ -77,9 +78,11 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, state: latest.current }),
       });
+      lastOk.current = res.ok;
       setStatus(res.ok ? "saved" : "error");
     } catch {
       dirty.current = true;
+      lastOk.current = false;
       setStatus("error");
     } finally {
       inFlight.current = false;
@@ -94,7 +97,6 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
       return next;
     });
     dirty.current = true;
-    setDone(false);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), delay);
   }
@@ -110,6 +112,23 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
   }, [token]);
+
+  // Fertig: alles Offene speichern und erst danach auf die Danke-Seite wechseln.
+  async function finish() {
+    if (finishing) return;
+    setFinishing(true);
+    if (timer.current) clearTimeout(timer.current);
+    const wait = () => new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 100 && (inFlight.current || dirty.current); i++) {
+      if (!inFlight.current) await flush();
+      else await wait();
+    }
+    if (lastOk.current && !dirty.current) {
+      router.push(`/rueckmeldung/${encodeURIComponent(token)}/danke`);
+    } else {
+      setFinishing(false);
+    }
+  }
 
   function setRating(field: "contentRating" | "techRating", value: number | null) {
     update((s) => ({ ...s, [field]: value }));
@@ -245,13 +264,16 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
       </section>
 
       <div className="flex flex-wrap items-center gap-4">
-        <button type="button" onClick={() => { void flush(); setDone(true); }} className="btn-primary px-5 py-2">
-          Fertig
+        <button
+          type="button"
+          onClick={() => void finish()}
+          disabled={finishing}
+          className="btn-primary px-5 py-2 hover:bg-azure-700 active:bg-azure-800 disabled:opacity-70"
+        >
+          {finishing ? "Einen Moment …" : "Fertig"}
         </button>
         <p role="status" aria-live="polite" className="text-sm">
-          {done && status !== "error" ? (
-            <span className="font-medium text-green-800">Danke für dein Feedback! Du kannst die Seite jetzt schließen.</span>
-          ) : status === "saving" ? (
+          {status === "saving" ? (
             <span className="text-brand-600">Wird gespeichert …</span>
           ) : status === "saved" ? (
             <span className="text-green-800">✓ Gespeichert</span>
@@ -297,7 +319,7 @@ function NoteBlock({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="text-xs text-brand-700 underline">
-        + {label} (Text oder Sprachnachricht)
+        + {label}
       </button>
     );
   }
