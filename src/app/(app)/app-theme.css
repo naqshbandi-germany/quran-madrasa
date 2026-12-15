@@ -19,6 +19,8 @@
   --gold-400: 148 163 184; /* #94a3b8, meist mit /40 als Kartenrand */
   --gold-600: 27 79 138; /* #1b4f8a Hover der Buttons */
   --brass: 20 50 92; /* #14325c Buttons (Dunkelblau, Kontrast zu Weiss 12:1) */
+  --brass-dark: 27 79 138; /* #1b4f8a Hover der Buttons */
+  --brass-darker: 13 34 64; /* #0d2240 Antippen/Druecken */
 
   /* Ueberschriften ebenfalls serifenlos */
   --font-display: var(--font-app);
@@ -26,6 +28,11 @@
   font-size: 1.0625rem;
   line-height: 1.6;
   color: rgb(var(--brand-900));
+}
+
+/* Verwaltung bleibt sachlich: kein Lichtstreif ueber den Buttons. */
+.app-shell .btn-primary::after {
+  display: none;
 }
 
 /* Ueberschriften und font-display ohne Serifen-Ersatzschrift (Georgia) */
