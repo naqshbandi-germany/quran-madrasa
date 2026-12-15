@@ -67,6 +67,41 @@ h3 {
   }
 }
 
+/* Benutzerbereich (Dashboard, Konto; src/components/user-area.tsx): Farben der Website, aber
+   serifenlos wie eine Oberflaeche. Ueberschriften einheitlich gross, Knoepfe in normaler Schrift. */
+.user-area {
+  --font-display: var(--font-app);
+  font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+}
+.user-area :is(h1, h2, h3, .font-display) {
+  font-family: inherit;
+}
+.user-area h1 {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.user-area h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.user-area h3 {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.user-area .btn-primary {
+  font-weight: 600;
+}
+.user-area .btn-display {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  letter-spacing: normal;
+}
+
 /* Kalender in den Formularen fuer Terminserie und Einzelstunde (react-day-picker). */
 .series-calendar .rdp-root {
   --rdp-accent-color: rgb(var(--azure-800));
