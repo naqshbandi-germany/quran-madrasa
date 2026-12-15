@@ -24,8 +24,8 @@
   --gold-400: 201 168 92; /* #c9a85c */
   --gold-600: 160 127 46; /* #a07f2e */
   --brass: 133 115 72; /* #857348 */
-  --brass-dark: 94 80 51; /* #5e5033 Hover der Buttons, Kontrast zu Weiss 7,9:1 */
-  --brass-darker: 72 61 38; /* #483d26 Antippen/Druecken */
+  --brass-dark: 20 50 92; /* #14325c Hover der Buttons: Dunkelblau wie azure-800 */
+  --brass-darker: 13 34 64; /* #0d2240 Antippen/Druecken (azure-900) */
 }
 
 body {
@@ -45,43 +45,21 @@ h3 {
   font-variant-numeric: lining-nums;
 }
 
-/* Primaerer Button: Messing; beim Hover dunkles Messing und ein Lichtstreif laeuft einmal ueber
-   den Knopf; beim Antippen (Handy) noch etwas dunkler. Schrift weiss.
-   btn-display setzt zusaetzlich die Ueberschriftenschrift (Cormorant Garamond). */
+/* Primaerer Button: Messing, beim Hover Dunkelblau (Kontrastfarbe der Seite), beim Antippen
+   (Handy) noch etwas dunkler; Schrift weiss. btn-display setzt zusaetzlich die
+   Ueberschriftenschrift (Cormorant Garamond). */
 @layer components {
   .btn-primary {
-    @apply relative overflow-hidden bg-brass text-white transition-colors duration-300 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700;
-  }
-  /* Lichtstreif: liegt links ausserhalb und laeuft beim Hover nach rechts durch. Beim Verlassen
-     springt er ohne Uebergang zurueck (unsichtbar, weil ausserhalb des Knopfs). */
-  .btn-primary::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -75%;
-    width: 50%;
-    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.4), transparent);
-    transform: skewX(-20deg);
-    pointer-events: none;
+    @apply bg-brass text-white transition-colors duration-300 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700;
   }
   /* Nur auf Geraeten mit Maus: auf dem Handy bliebe der Hover sonst nach dem Antippen haengen. */
   @media (hover: hover) {
     .btn-primary:not(:disabled):hover {
       background-color: rgb(var(--brass-dark));
     }
-    .btn-primary:not(:disabled):hover::after {
-      left: 130%;
-      transition: left 0.7s ease-out;
-    }
   }
   .btn-primary:not(:disabled):active {
     background-color: rgb(var(--brass-darker));
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .btn-primary::after {
-      display: none;
-    }
   }
 
   .btn-display {

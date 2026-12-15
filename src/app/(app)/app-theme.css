@@ -30,11 +30,6 @@
   color: rgb(var(--brand-900));
 }
 
-/* Verwaltung bleibt sachlich: kein Lichtstreif ueber den Buttons. */
-.app-shell .btn-primary::after {
-  display: none;
-}
-
 /* Ueberschriften und font-display ohne Serifen-Ersatzschrift (Georgia) */
 .app-shell :is(h1, h2, h3, h4, .font-display) {
   font-family: inherit;
