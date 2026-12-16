@@ -24,6 +24,8 @@
   --gold-400: 201 168 92; /* #c9a85c */
   --gold-600: 160 127 46; /* #a07f2e */
   --brass: 133 115 72; /* #857348 */
+  --brass-dark: 20 50 92; /* #14325c Hover der Buttons: Dunkelblau wie azure-800 */
+  --brass-darker: 13 34 64; /* #0d2240 Antippen/Druecken (azure-900) */
 }
 
 body {
@@ -43,16 +45,61 @@ h3 {
   font-variant-numeric: lining-nums;
 }
 
-/* Primaerer Button: Messing, beim Hover weich zum Goldton; Schrift weiss.
-   btn-display setzt zusaetzlich die Ueberschriftenschrift (Cormorant Garamond). */
+/* Primaerer Button: Messing, beim Hover Dunkelblau (Kontrastfarbe der Seite), beim Antippen
+   (Handy) noch etwas dunkler; Schrift weiss. btn-display setzt zusaetzlich die
+   Ueberschriftenschrift (Cormorant Garamond). */
 @layer components {
   .btn-primary {
-    @apply bg-brass text-white transition-colors duration-300 ease-out hover:bg-gold-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700;
+    @apply bg-brass text-white transition-colors duration-300 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure-700;
+  }
+  /* Nur auf Geraeten mit Maus: auf dem Handy bliebe der Hover sonst nach dem Antippen haengen. */
+  @media (hover: hover) {
+    .btn-primary:not(:disabled):hover {
+      background-color: rgb(var(--brass-dark));
+    }
+  }
+  .btn-primary:not(:disabled):active {
+    background-color: rgb(var(--brass-darker));
   }
 
   .btn-display {
     @apply inline-flex items-center justify-center text-center font-display text-xl font-bold leading-tight tracking-wide;
   }
+}
+
+/* Benutzerbereich (Dashboard, Konto; src/components/user-area.tsx): Farben der Website, aber
+   serifenlos wie eine Oberflaeche. Ueberschriften einheitlich gross, Knoepfe in normaler Schrift. */
+.user-area {
+  --font-display: var(--font-app);
+  font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+}
+.user-area :is(h1, h2, h3, .font-display) {
+  font-family: inherit;
+}
+.user-area h1 {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.user-area h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.user-area h3 {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.user-area .btn-primary {
+  font-weight: 600;
+}
+.user-area .btn-display {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  letter-spacing: normal;
 }
 
 /* Kalender in den Formularen fuer Terminserie und Einzelstunde (react-day-picker). */

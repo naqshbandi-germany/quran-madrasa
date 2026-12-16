@@ -16,8 +16,11 @@ api.keys.xlsx
 ZUGANG.md
 /intern/
 
-# lokale Claude-Code-Einstellungen
-.claude/
+# lokale Claude-Code-Einstellungen (gemeinsame liegen in .claude/settings.json und .claude/skills/)
+.claude/settings.local.json
+.claude/launch.json
+.claude/worktrees/
+CLAUDE.local.md
 
 # misc
 .DS_Store

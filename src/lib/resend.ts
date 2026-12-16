@@ -49,11 +49,19 @@ type OutgoingEmail = {
   attachments?: { filename: string; content: Buffer }[];
 };
 
-// Verschickt eine E-Mail ueber Resend und wirft bei einem Fehler. Ohne RESEND_API_KEY wird
-// ausserhalb der Produktion nichts versendet, sondern nur in die Konsole geschrieben (lokale
-// Entwicklung).
+// Ohne RESEND_API_KEY werden lokal und in Vercel-Vorschauen (Branches, Pull Requests) keine Mails
+// verschickt, sondern nur ins Log geschrieben. In Vercel deshalb RESEND_API_KEY nur fuer
+// "Production" setzen, damit aus Vorschauen nie Mails an echte Personen gehen. In Produktion
+// fuehrt ein fehlender Schluessel weiterhin zu einem Fehler.
+export function emailSendingDisabled() {
+  if (process.env.RESEND_API_KEY) return false;
+  return process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
+}
+
+// Verschickt eine E-Mail ueber Resend und wirft bei einem Fehler. Ist der Versand abgeschaltet
+// (siehe emailSendingDisabled), wird die Mail nur ins Log geschrieben.
 export async function deliverEmail(email: OutgoingEmail) {
-  if (!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "production") {
+  if (emailSendingDisabled()) {
     const files = (email.attachments ?? []).map((a) => `${a.filename} (${a.content.length} B)`);
     console.log(
       `[E-Mail nicht gesendet, kein RESEND_API_KEY] an ${email.to}: ${email.subject}`,

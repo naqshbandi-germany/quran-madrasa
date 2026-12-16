@@ -5,7 +5,7 @@ import { buildEmail } from "@/lib/email-templates";
 import { hashResetToken } from "@/lib/password-reset";
 import { callName, fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
-import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import { EMAIL_FROM, deliverEmail, emailSendingDisabled } from "@/lib/resend";
 
 // Einladungslinks fuer Lehrkraefte und Admins sind laenger gueltig als normale
 // Passwort-Links, weil die Mail vielleicht erst nach ein paar Tagen gelesen wird.
@@ -50,7 +50,7 @@ export async function createAccountInvite(
 
   await deliverEmail({ from: EMAIL_FROM, to: user.email, ...email });
   // Lokal ohne Mail-Dienst schreibt deliverEmail die Mail nur in die Konsole.
-  const mailed = Boolean(process.env.RESEND_API_KEY) || process.env.NODE_ENV === "production";
+  const mailed = !emailSendingDisabled();
   if (!mailed) console.log(`[Einladung] ${user.email}: ${link}`);
   return { link, mailed };
 }

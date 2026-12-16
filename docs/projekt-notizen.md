@@ -1,6 +1,6 @@
 # Projekt-Notizen
 
-Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 03.12.2026.
+Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 11.12.2026.
 Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ändert.
 
 > **Das GitHub-Repo ist öffentlich.** Keine Passwörter, Schlüssel, Zugangscodes, E-Mail-Adressen,
@@ -9,9 +9,16 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Arbeitsregeln
 
-- **Merge = Deploy.** Vercel deployt `main` automatisch auf Produktion. Gemergt wird nur nach
-  ausdrücklichem Okay der Projektleitung (z. B. „merge 97“). Ebenso vor Push, PR, Änderungen an
-  Produktion und an Stripe Live fragen.
+- **Projektleitung** ist das GitHub-Konto `ibi99`. Claude prüft das bei Bedarf mit `gh api user`.
+- **Merge = Deploy.** Vercel deployt `main` automatisch auf Produktion. Niemand schreibt direkt
+  nach `main`; jede Änderung kommt über einen eigenen Branch und einen Pull Request.
+  - Gemergt wird nur von der Projektleitung (GitHub-Konto `ibi99`). Schreibt sie „merge 97“,
+    mergt Claude den PR ohne weitere Rückfrage.
+  - Bittet jemand anderes darum, mergt Claude nicht, sondern verweist auf die Projektleitung
+    (PR zur Freigabe vorlegen).
+  - Von sich aus mergt Claude nie.
+  - `main` ist auf GitHub geschützt: Änderungen nur per PR, pushen/mergen darf nur `ibi99`.
+- Vor Push, PR, Änderungen an Produktion und an Stripe Live fragen.
 - **Kein Zugriff auf die Produktions-Datenbank** aus Claude-Sitzungen (nur lokale `.env`).
   Datenkorrekturen auf Produktion über eine Funktion in der Oberfläche oder per SQL durch die Projektleitung.
 - **Umgebungsvariablen:** Bei jeder Variable, die jemand in Vercel, `.env` oder cron-job.org eintragen
@@ -26,8 +33,12 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Domain: `https://www.islamunterfreunden.de` (Apex leitet auf `www` weiter). App-URL, Stripe-Webhook
   und cron-job.org müssen die `www`-Adresse nutzen, Webhooks folgen keinen Weiterleitungen.
 - Datenbank: Prisma Postgres über den Vercel-Marktplatz. Eine eigene Test-DB ist nur mit Preview
-  verbunden (Variablen mit Präfix `TEST_`); bei `PREVIEW_OWN_DATABASE=1` nutzen `src/lib/prisma.ts`
-  und das Migrations-Skript diese statt `DATABASE_URL`.
+  verbunden (Variablen mit Präfix `TEST_`); bei `PREVIEW_OWN_DATABASE=1` (nur Preview) nutzen
+  `src/lib/prisma.ts` und das Migrations-Skript diese statt `DATABASE_URL`
+  (`scripts/database-url.mjs`). Testdaten: `npm run seed:vorschau`. Einrichtung im README unter
+  „Vorschau mit eigener Datenbank“.
+- Mails: Ohne `RESEND_API_KEY` schreiben lokal und Vorschauen Mails nur ins Log
+  (`emailSendingDisabled` in `src/lib/resend.ts`); der Schlüssel gehört nur zu Production.
 - Erinnerungen laufen über cron-job.org (POST mit Bearer `CRON_SECRET`), der GitHub-Workflow nur noch manuell.
 - Vorschau-Modus: Ist `SITE_PREVIEW_CODE` gesetzt, zeigen öffentliche Seiten „Bald verfügbar“;
   Freigabe per `?vorschau=<code>`. Testkurs-Link, Login, Dashboard und Admin bleiben erreichbar.
@@ -36,8 +47,8 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   diese Aufrufe still (Verdacht bei doppelten Meetings am 01.12., Prüfung offen).
 - Mail-Versand über Resend. Absender-Variablen ohne Anführungszeichen eintragen; bei ungültigem
   Material-Absender fällt der Code auf `EMAIL_FROM` zurück.
-- Vercel-Vorschauen sind rot, wenn ein PR neue Spalten an `Course` einführt (ISR-Seiten bauen gegen
-  die Produktions-DB). Das ist erwartbar. Gelegentliche Build-Fehler durch Google Fonts
+- Ohne eigene Test-DB sind Vercel-Vorschauen rot, wenn ein PR neue Spalten an `Course` einführt
+  (ISR-Seiten bauen gegen die Produktions-DB). Mit `PREVIEW_OWN_DATABASE=1` entfällt das. Gelegentliche Build-Fehler durch Google Fonts
   (`cormorant_garamond`) oder kurz nicht erreichbares `db.prisma.io`: einfach neu deployen.
 - Lokal testen: Docker Desktop starten, `docker compose up -d` für Postgres, dann Dev-Server.
 

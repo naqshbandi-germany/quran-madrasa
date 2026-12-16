@@ -292,6 +292,60 @@ Beim Wechsel auf die eigene Domain (z. B. `islamunterfreunden.de`) anpassen:
 - Taktgeber (cron-job.org bzw. der GitHub-Workflow): neue URL
 - Resend: Absender-Domain verifiziert lassen (`RESEND_FROM_EMAIL`)
 
+## Vorschau mit eigener Datenbank (Branches und Pull Requests)
+
+Vercel baut jeden Branch und jeden offenen Pull Request automatisch als eigene **Vorschau** mit
+eigener Adresse. Die echte Seite bleibt dabei unverändert. Den Link zur Vorschau findet man im
+Pull Request auf GitHub (Kommentar bzw. Check „Vercel“, „Visit Preview“) oder in Vercel unter
+*Deployments*. Vorschauen sind standardmäßig nur für Mitglieder des Vercel-Teams sichtbar.
+
+Ohne weitere Einstellung nutzen Vorschauen die **echte Datenbank**. Damit dort nichts verändert
+wird, laufen bei Vorschauen keine Migrationen, und Vorschauen mit neuen Tabellen oder Spalten
+funktionieren nicht. Mit einer eigenen **Test-Datenbank** fällt beides weg: Die Migrationen des
+Branches laufen beim Build auf der Test-Datenbank (`scripts/migrate-on-production.mjs`), und die
+Vorschau liest und schreibt nur dort (`src/lib/prisma.ts`, `scripts/database-url.mjs`).
+
+### Einrichten (einmalig, in Vercel)
+
+1. **Test-Datenbank anlegen** (entfällt, wenn schon eine mit Präfix `TEST_` verbunden ist):
+   Vercel → Projekt → *Storage* → *Create Database* → *Prisma Postgres*, Name z. B.
+   „madrasa-test“. Beim Verbinden mit dem Projekt **nur die Umgebung „Preview“** anhaken und als
+   *Environment Variables Prefix* `TEST_` eintragen. Vercel setzt dann u. a. `TEST_DATABASE_URL`
+   (**geheim**).
+2. **Variablen nur für „Preview“** setzen (*Settings → Environment Variables*, beim Anlegen nur
+   „Preview“ anhaken):
+   - `PREVIEW_OWN_DATABASE` = `1` (öffentlich). Schaltet die Test-Datenbank ein. In Produktion
+     und lokal hat die Variable keine Wirkung; fehlt `TEST_DATABASE_URL`, bricht der Build ab,
+     statt auf die echte Datenbank auszuweichen.
+   - `STRIPE_SECRET_KEY` (**geheim**) und `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (öffentlich) mit
+     den **Test-Schlüsseln** (`sk_test_…`, `pk_test_…`) aus dem Stripe-Testmodus.
+   - `CLASSROOM_PROVIDER` = `jitsi` (öffentlich), damit keine Meetings im echten Zoom-Konto
+     entstehen.
+3. **Bei diesen Variablen „Preview“ abwählen**, sodass sie nur noch für „Production“ gelten:
+   `RESEND_API_KEY` (**geheim**) und die `ZOOM_…`-Variablen (**geheim**). Ohne
+   `RESEND_API_KEY` verschicken Vorschauen keine Mails (siehe unten).
+4. Optional: einen eigenen Blob-Speicher nur für „Preview“ verbinden, sonst landen Uploads aus
+   Vorschauen im selben Speicher wie die echten Dateien.
+5. Neu deployen: im Pull Request einen Commit pushen oder in Vercel beim Deployment *Redeploy*.
+   Im Build-Log steht dann „Migrationen laufen auf der Test-Datenbank“.
+6. **Testdaten** einmalig anlegen: lokal `TEST_DATABASE_URL` (aus Vercel, **geheim**) in die
+   `.env` eintragen und `npm run seed:vorschau` ausführen. Das bringt die Test-Datenbank auf den
+   Stand der Migrationen und legt Admin, Beispiel-Lehrer und Beispielkurse an; die Passwörter
+   werden einmal ausgegeben.
+
+### Was in Vorschauen anders ist
+
+- **Keine Mails:** Ohne `RESEND_API_KEY` werden Mails nur ins Log geschrieben (Vercel →
+  Deployment → *Logs*). Links für „Passwort vergessen“ oder Einladungen stehen ebenfalls dort.
+- **Zahlung:** Stripe im Testmodus (Testkarte 4242 4242 4242 4242). Die Einschreibung nach der
+  Zahlung kommt über den Webhook, den es für Vorschauen nicht gibt. Zum Testen Teilnehmer
+  deshalb über „Schüler einladen“ kostenlos einschreiben.
+- **Erinnerungen:** cron-job.org ruft nur die echte Seite auf.
+- **Eine Test-Datenbank für alle Vorschauen:** Migrationen aus verschiedenen Pull Requests
+  sammeln sich dort an. Wird ein Pull Request verworfen, bleiben seine Tabellen in der
+  Test-Datenbank. Wird es unübersichtlich, die Test-Datenbank in Vercel löschen, neu anlegen
+  (Schritt 1) und Schritt 6 wiederholen.
+
 ## Lokales Setup
 
 ### 1. Voraussetzungen

@@ -16,7 +16,9 @@ import { createCourse, togglePublish } from "@/lib/teacher-actions";
 import { CourseIdentityFields } from "@/components/course-identity-fields";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { JumpToButton } from "@/components/jump-to-button";
+import { NewFeedbackLink } from "@/components/new-feedback-link";
 import { PageHeader } from "@/components/page-header";
+import { unseenFeedback } from "@/lib/session-feedback";
 import { SegmentedNav } from "@/components/segmented-nav";
 import { SubmitButton } from "@/components/submit-button";
 import { courseStatus, type CourseStatus } from "@/lib/course-status";
@@ -62,6 +64,8 @@ export default async function CoursesPage({
       _count: { select: { enrollments: true } },
     },
   });
+
+  const unseen = await unseenFeedback(allCourses.map((c) => c.id));
 
   // Filter nach Status (Laufende, Anmeldungsphase, Entwurf), wie der Umschalter bei Termine.
   const filter = STATUS_FILTERS.find((f) => f.key === status) ?? STATUS_FILTERS[0];
@@ -131,6 +135,9 @@ export default async function CoursesPage({
                       {formatCoursePeriod(course.startsOn, course.endsOn) &&
                         ` · Laufzeit ${formatCoursePeriod(course.startsOn, course.endsOn)}`}
                     </p>
+                    <div className="mt-1">
+                      <NewFeedbackLink courseId={course.id} unseen={unseen} />
+                    </div>
                   </div>
                   <div className={ROW_ACTIONS}>
                     <form action={togglePublish}>

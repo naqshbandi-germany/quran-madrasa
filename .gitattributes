@@ -1,0 +1,2 @@
+docs/*.md merge=union
+docs/**/*.md merge=union

@@ -47,6 +47,7 @@ export function ReadingSampleRecorder({
   initialNote = "",
   guestToken,
   upload,
+  onPendingChange,
 }: {
   courseId: string;
   participants: Option[];
@@ -58,6 +59,9 @@ export function ReadingSampleRecorder({
   // ueber Teilnehmer und Kurs; vor dem Senden muss die Einwilligung bestaetigt werden.
   guestToken?: string;
   upload?: RecorderUpload;
+  // Meldet, ob gerade eine Aufnahme laeuft oder eine ungesendete vorliegt. Solange ja, wird eine
+  // Funktion uebergeben, die die Aufnahme ggf. beendet und sendet (true = gesendet), sonst null.
+  onPendingChange?: (sendPending: (() => Promise<boolean>) | null) => void;
 }) {
   // Ohne Konto: Probestunden-Gast (guestToken) oder anderes Ziel (upload); beides braucht eine Einwilligung.
   const needsConsent = Boolean(guestToken || upload);
@@ -79,6 +83,10 @@ export function ReadingSampleRecorder({
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAtRef = useRef(0);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  // Wartet auf das Ende einer laufenden Aufnahme (siehe sendPending).
+  const stopWaiterRef = useRef<((r: Recording) => void) | null>(null);
+  const sendingRef = useRef<Promise<boolean> | null>(null);
 
   function stopTracks() {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -118,13 +126,16 @@ export function ReadingSampleRecorder({
         setIsRecording(false);
         const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" });
         const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
-        setRecording({
+        const finished: Recording = {
           blob,
           url: URL.createObjectURL(blob),
           seconds,
           fileName: `aufnahme.${ext}`,
           heights: [...heightsRef.current],
-        });
+        };
+        setRecording(finished);
+        stopWaiterRef.current?.(finished);
+        stopWaiterRef.current = null;
       };
       recorderRef.current = recorder;
       heightsRef.current = [];
@@ -172,15 +183,25 @@ export function ReadingSampleRecorder({
     probe.src = url;
   }
 
-  async function send() {
-    if (!recording || (!guestToken && !upload && !participantId)) return;
+  // Laeuft das Senden schon, wird dasselbe Ergebnis abgewartet statt doppelt hochzuladen.
+  function send(rec: Recording | null = recording): Promise<boolean> {
+    if (!sendingRef.current) {
+      sendingRef.current = doSend(rec).finally(() => {
+        sendingRef.current = null;
+      });
+    }
+    return sendingRef.current;
+  }
+
+  async function doSend(recording: Recording | null): Promise<boolean> {
+    if (!recording || (!guestToken && !upload && !participantId)) return false;
     if (needsConsent && !consent) {
       setStatus({ ok: false, message: "Bitte bestätige zuerst den Hinweis zum Datenschutz." });
-      return;
+      return false;
     }
     if (recording.seconds && recording.seconds > MAX_SECONDS + 5) {
       setStatus({ ok: false, message: "Die Aufnahme ist länger als 5 Minuten. Bitte kürze sie." });
-      return;
+      return false;
     }
     setIsSending(true);
     setStatus(null);
@@ -205,7 +226,7 @@ export function ReadingSampleRecorder({
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setStatus({ ok: false, message: data.error ?? "Das Hochladen hat nicht geklappt." });
-        return;
+        return false;
       }
       setRecording(null);
       setNote("");
@@ -214,17 +235,48 @@ export function ReadingSampleRecorder({
         message: upload?.successMessage ?? `Danke! Die ${guestToken ? "Hörprobe" : "Leseprobe"} ist bei der Lehrkraft angekommen.`,
       });
       router.refresh();
+      return true;
     } catch {
       setStatus({ ok: false, message: "Keine Verbindung. Bitte versuche es noch einmal." });
+      return false;
     } finally {
       setIsSending(false);
     }
   }
 
+  // Fuer onPendingChange: immer die aktuellen Funktionen, ohne bei jedem Rendern neu zu melden.
+  const latestRef = useRef({ send, isRecording });
+  useEffect(() => {
+    latestRef.current = { send, isRecording };
+  });
+  const onPendingRef = useRef(onPendingChange);
+  useEffect(() => {
+    onPendingRef.current = onPendingChange;
+  });
+
+  const pending = isRecording || recording !== null;
+  useEffect(() => {
+    const report = onPendingRef.current;
+    if (!report || !pending) return;
+    report(async () => {
+      let rec: Recording | null = null;
+      if (latestRef.current.isRecording) {
+        rec = await new Promise<Recording>((resolve) => {
+          stopWaiterRef.current = resolve;
+          stopRecording();
+        });
+      }
+      const ok = await (rec ? latestRef.current.send(rec) : latestRef.current.send());
+      if (!ok) boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return ok;
+    });
+    return () => report(null);
+  }, [pending]);
+
   const selectClass = "mt-1 border border-brand-300 bg-white px-3 py-2";
 
   return (
-    <div className="space-y-4 border border-gold-400/40 bg-white p-5 text-sm">
+    <div ref={boxRef} className="space-y-4 border border-gold-400/40 bg-white p-5 text-sm">
       {!guestToken && !upload && (
       <div className="grid gap-3 sm:grid-cols-2">
         {participants.length > 1 ? (
@@ -335,7 +387,7 @@ export function ReadingSampleRecorder({
           )}
           <ActionButton
             type="button"
-            onClick={send}
+            onClick={() => void send()}
             pending={isSending}
             disabled={needsConsent && !consent}
             pendingLabel="Wird hochgeladen …"

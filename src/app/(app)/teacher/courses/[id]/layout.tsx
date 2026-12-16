@@ -16,11 +16,13 @@ export default async function CourseLayout({
 }) {
   const { id } = await params;
   const { course } = await requireManagedCourse(id);
-  const [participants, unheardReading, unheardInvited] = await Promise.all([
+  const [participants, unheardReading, unheardInvited, newFeedback] = await Promise.all([
     prisma.enrollment.count({ where: { courseId: id } }),
     prisma.readingSample.count({ where: { courseId: id, listenedAt: null } }),
     // Hoerproben zu Einladungen (noch nicht angemeldet)
     prisma.trialSample.count({ where: { invitation: { courseId: id }, listenedAt: null } }),
+    // Feedback zu Stunden, das die Lehrkraft noch nicht angesehen hat
+    prisma.sessionFeedback.count({ where: { seenAt: null, answeredAt: { not: null }, session: { courseId: id } } }),
   ]);
   const unheard = unheardReading + unheardInvited;
   const period = formatCoursePeriod(course.startsOn, course.endsOn);
@@ -34,7 +36,7 @@ export default async function CourseLayout({
           {period && ` Laufzeit ${period}`}
         </p>
       </div>
-      <CourseTabs courseId={course.id} counts={{ participants, unheard }} />
+      <CourseTabs courseId={course.id} counts={{ participants, unheard, newFeedback }} />
       {children}
     </div>
   );

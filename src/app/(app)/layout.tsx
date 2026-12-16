@@ -1,4 +1,3 @@
-import { Inter } from "next/font/google";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
@@ -6,13 +5,12 @@ import { EMAIL_TEMPLATES, TEACHER_EMAIL_KEYS } from "@/lib/email-defaults";
 import { fullName, shortName } from "@/lib/names";
 import { countUnreadNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
+import { uiFont as appFont } from "@/lib/fonts";
 import { SITE_NAME } from "@/lib/site";
 import { AppBreadcrumbs } from "./app-breadcrumbs";
 import { AppNav, type NavGroup } from "./app-nav";
 import "./app-theme.css";
 
-// Serifenlose Schrift nur fuer den Verwaltungsbereich (auch fuer Ueberschriften).
-const appFont = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-app" });
 
 // Eigene App-Shell (feste Seitenleiste, Pfadleiste, sachliches Theme in app-theme.css) fuer
 // Lehrer- und Admin-Bereich, getrennt vom oeffentlichen Seitenlayout in (site)/layout.tsx.

@@ -248,7 +248,11 @@ export default async function EvaluateSessionPage({
       {!isFuture && (
         <section id="feedback" className="scroll-mt-6 space-y-3">
           <h2 className="font-semibold text-azure-800">Feedback der Teilnehmer</h2>
-          <SessionFeedbackList sessionId={sessionId} showNames={session?.user.role === "ADMIN"} />
+          <SessionFeedbackList
+            sessionId={sessionId}
+            showNames={session?.user.role === "ADMIN"}
+            markSeen={session?.user.id === classSession.course.teacherId}
+          />
         </section>
       )}
 
