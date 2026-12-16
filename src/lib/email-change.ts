@@ -7,7 +7,7 @@ import { buildEmail } from "@/lib/email-templates";
 import { callName } from "@/lib/names";
 import { hashResetToken } from "@/lib/password-reset";
 import { prisma } from "@/lib/prisma";
-import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import { EMAIL_FROM, deliverEmail, emailSendingDisabled } from "@/lib/resend";
 import { getStripe } from "@/lib/stripe";
 
 // Aendern der Anmelde-Adresse: Der Link geht an die NEUE Adresse (Nachweis, dass sie der Person
@@ -44,7 +44,7 @@ export async function requestEmailChange(user: Account, newEmail: string): Promi
   });
 
   const link = `${getAppUrl()}/auth/email-bestaetigen?token=${token}`;
-  if (!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "production") {
+  if (emailSendingDisabled()) {
     console.log(`[E-Mail aendern] ${newEmail}: ${link}`);
   }
   try {

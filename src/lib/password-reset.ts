@@ -4,7 +4,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { callName, fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { buildEmail } from "@/lib/email-templates";
-import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
+import { EMAIL_FROM, deliverEmail, emailSendingDisabled } from "@/lib/resend";
 
 export const RESET_TOKEN_TTL_MINUTES = 60;
 // Pro Konto hoechstens alle 60 Sekunden ein neuer Link (gegen E-Mail-Flut)
@@ -42,7 +42,7 @@ export async function requestPasswordReset(email: string) {
 
   // Lokal ohne E-Mail-Dienst: Link in der Konsole ausgeben, damit sich der Ablauf testen laesst
   // (deliverEmail schreibt die Mail selbst dann ebenfalls nur in die Konsole).
-  if (!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "production") {
+  if (emailSendingDisabled()) {
     console.log(`[Passwort zuruecksetzen] ${user.email}: ${link}`);
   }
 
