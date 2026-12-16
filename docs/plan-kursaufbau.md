@@ -334,11 +334,14 @@ beendet den Zugang.
 
 ### 6.3 Texteditor
 
-- Vorschlag: **Markdown mit Werkzeugleiste und Vorschau** (fett, kursiv, Überschrift, Liste, Link,
-  Bild aus der Mediathek, Arabisch-Absatz). Gespeichert wird Markdown, angezeigt wird es über
-  eine Bibliothek mit HTML-Bereinigung (z. B. `react-markdown` ohne rohes HTML).
-- Alternative: ein WYSIWYG-Editor (z. B. Tiptap). Komfortabler, aber größere Abhängigkeit
-  (Entscheidung E3).
+- **Entschieden (E3, 16.12.2026): WYSIWYG-Editor, z. B. Tiptap.** Grund: so einfach wie möglich
+  für die Lehrkräfte. Man sieht beim Schreiben, wie der Text aussieht (wie in Word).
+- Werkzeugleiste bewusst klein halten: fett, kursiv, Überschrift, Liste, Link, Bild aus der
+  Mediathek, Arabisch-Absatz. Keine Schriftarten, Farben oder Schriftgrößen frei wählbar.
+- Beim Einfügen aus Word oder Webseiten nur die erlaubten Formate übernehmen, den Rest verwerfen.
+- Gespeichert wird das Dokument des Editors (JSON) oder bereinigtes HTML; angezeigt wird es nur über
+  eine Positivliste erlaubter Elemente (kein eingeschleustes HTML/Skript).
+- Arabisch von rechts nach links im Editor früh mit echten Texten testen (gemischt mit Deutsch).
 - Derselbe Editor ersetzt später die einfachen Textfelder „Was durchgenommen wurde“ und
   „Hausaufgabe“.
 
@@ -467,7 +470,7 @@ Phase 1 im Detail (der erste PR):
 | --- | --- | --- |
 | E1 | Wer darf den Schalter umlegen? | Anfangs nur Admins; ab Phase 3 auch die Lehrkraft für eigene Kurse |
 | E2 | Wie kommen Teilnehmer ohne eigenes Konto (Erwachsene `OTHER`, Kinder mit eigener Adresse) an den Kursinhalt? | Persönlicher Kurs-Link ohne Konto (wie Feedback-Link, signiert, nur lesen, Häkchen/Abgaben für genau diesen Teilnehmer); Kinder ohne eigene Adresse über das Elternkonto |
-| E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | Markdown mit Werkzeugleiste und Vorschau |
+| E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | **Entschieden 16.12.2026: WYSIWYG (z. B. Tiptap)**, so einfach wie möglich für Lehrkräfte |
 | E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | Verweis (spart Speicher); Löschen gesperrt, solange verwendet; bei Konto-Löschung einer Lehrkraft vorher Dateien an einen Admin übertragen |
 | E5 | Automatische Tests einführen? | Ja, klein anfangen mit den Zugriffsregeln |
 | E6 | Format: nur Themen oder auch Wochen? | Themen in Phase 1, Wochen mit Phase 4 (Stunden pro Abschnitt) |
