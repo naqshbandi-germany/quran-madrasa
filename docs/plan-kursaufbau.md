@@ -179,17 +179,53 @@ enum CompletionRule {
   VIEW
 }
 
-// Datei eines Inhalts. Verweist auf die Mediathek (keine Kopie). Siehe Entscheidung E4.
-model CourseItemFile {
-  id          String    @id @default(cuid())
-  itemId      String
-  item        CourseItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  mediaFileId String
-  mediaFile   MediaFile  @relation(fields: [mediaFileId], references: [id], onDelete: Restrict)
-  position    Int
-
-  @@unique([itemId, mediaFileId])
+// Gespeicherter Dateiinhalt, einmal pro Inhalt (Prüfsumme). Mediathek und Kurse verweisen
+// darauf; gleiche Dateien liegen nur einmal im Speicher. Siehe Entscheidung E4 und 5.4.
+model StoredFile {
+  id           String   @id @default(cuid())
+  sha256       String   @unique
+  mimeType     String
+  sizeBytes    Int
+  data         Bytes?   // kleine Dateien wie bisher in der Datenbank
+  blobPathname String?
+  blobUrl      String?
+  createdAt    DateTime @default(now())
+  mediaFiles   MediaFile[]
+  courseFiles  CourseFile[]
 }
+
+// Datei, die dem Kurs gehört (nicht der Lehrkraft). Bleibt bei Lehrkraftwechsel, beim Löschen
+// der Mediathek-Datei und beim Löschen eines Lehrkraft-Kontos erhalten. Entscheidung E4.
+model CourseFile {
+  id                String     @id @default(cuid())
+  courseId          String
+  course            Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  storedFileId      String
+  storedFile        StoredFile @relation(fields: [storedFileId], references: [id], onDelete: Restrict)
+  title             String
+  fileName          String
+  addedById         String?    // wer sie hinzugefügt hat (SetNull bei Konto-Löschung)
+  sourceMediaFileId String?    // nur Herkunft, keine Abhängigkeit
+  createdAt         DateTime   @default(now())
+  items             CourseItemFile[]
+
+  @@index([courseId])
+}
+
+// Datei eines Inhalts (Datei- oder Ordner-Aktivität).
+model CourseItemFile {
+  id           String     @id @default(cuid())
+  itemId       String
+  item         CourseItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  courseFileId String
+  courseFile   CourseFile @relation(fields: [courseFileId], references: [id], onDelete: Restrict)
+  position     Int
+
+  @@unique([itemId, courseFileId])
+}
+
+// MediaFile bekommt ein Feld storedFileId (Phase 2, mit Übernahme der vorhandenen Dateien:
+// Prüfsumme berechnen, gleiche Inhalte zusammenlegen). data/blob* in MediaFile entfallen danach.
 
 // Erledigt-Häkchen pro Teilnehmer (Phase 3)
 model CourseItemCompletion {
@@ -272,7 +308,8 @@ Bei `OFF` bleibt alles wie heute. Für Teilnehmer: `/dashboard/kurse/[courseId]`
   mit Rückfrage. „Allgemein“ lässt sich nicht löschen.
 - Aktivitäten und Material über die Aktivitätsauswahl → Formular (`max-w-4xl`, wie alle Formulare).
   Bearbeiten, verbergen, verschieben (auch in einen anderen Abschnitt), löschen.
-- Dateien aus der Mediathek wählen oder direkt hochladen (landet dann auch in der Mediathek).
+- Dateien aus der Mediathek wählen oder direkt hochladen. Beides legt eine **Kursdatei** an, die dem
+  Kurs gehört (Entscheidung E4). Direkt Hochgeladenes kann zusätzlich in die eigene Mediathek.
 - **Vorschau als Teilnehmer** über den vorhandenen Modus „Ansehen als“ (Admins) und einen Knopf
   „So sehen es die Teilnehmer“ für Lehrkräfte.
 - Der Schalter steht unter **Einstellungen** des Kurses. Anfangs dürfen ihn nur Admins umlegen
@@ -296,8 +333,18 @@ Bei `OFF` bleibt alles wie heute. Für Teilnehmer: `/dashboard/kurse/[courseId]`
 - PDFs und Bilder im Browser anzeigen, Audio/Video im eingebetteten Player.
 - YouTube/Vimeo: Einbettung erst nach Klick („Video laden, dabei werden Daten an YouTube
   übertragen“), über `youtube-nocookie.com`. Datenschutzerklärung ergänzen.
-- Löschen einer Mediathek-Datei, die in einem Kurs verwendet wird: Hinweis mit Liste der Kurse,
-  Löschen erst nach Entfernen aus dem Kurs (Entscheidung E4).
+- **Dateien gehören dem Kurs** (Entscheidung E4, 16.12.2026). Grund: Ein Kurs kann von einer
+  anderen Lehrkraft übernommen werden. Löschen in der Mediathek oder eines Lehrkraft-Kontos lässt
+  die Kursdateien unberührt. Der Kurs hat unter „Mehr“ eine Übersicht „Kursdateien“.
+- **Doppelte Dateien erkennen** (zentral, für Mediathek und Kurse): Beim Hochladen wird eine
+  Prüfsumme (SHA-256) berechnet. Gibt es den Inhalt schon, wird nichts neu gespeichert, sondern auf
+  die vorhandene Datei verwiesen (`StoredFile`). Eine Kursdatei aus der Mediathek ist daher nur ein
+  neuer Eintrag, keine zweite Kopie im Speicher.
+- Liegt dieselbe Datei schon in der **eigenen** Mediathek, zeigt der Upload einen Hinweis („Diese
+  Datei hast du schon als „…“, trotzdem hinzufügen?“). Gleiche Dateien anderer Lehrkräfte werden
+  still zusammengelegt, ohne Hinweis (niemand erfährt, was andere hochgeladen haben).
+- Der gespeicherte Inhalt wird erst gelöscht, wenn kein Mediathek- und kein Kurseintrag mehr darauf
+  verweist (Aufräumen im selben Schritt wie das Löschen).
 - Die Mail „Nachricht an Teilnehmer“ bekommt die Option „Dateien auch im Kurs ablegen“.
 
 ### 5.5 Wer sieht was
@@ -373,9 +420,12 @@ beendet den Zugang.
 
 - **Kurs „Aufsteigen lassen“**: Inhalte bleiben im Kurs. Für den Inhalt des neuen Levels braucht es
   „Inhalte aus anderem Kurs übernehmen“ (Tabelle Zeile 13), siehe Phase 8.
-- **Kurs löschen**: Abschnitte und Inhalte löschen sich mit, die Mediathek-Dateien bleiben.
-- **Wechsel der Lehrkraft eines Kurses**: verknüpfte Dateien gehören weiter der alten Lehrkraft
-  (Entscheidung E4).
+- **Kurs löschen**: Abschnitte, Inhalte und Kursdateien löschen sich mit (Rückfrage mit Anzahl der
+  Dateien); die Mediathek-Dateien bleiben.
+- **Wechsel der Lehrkraft eines Kurses**: Kursdateien bleiben im Kurs und stehen der neuen Lehrkraft
+  zur Verfügung (Entscheidung E4).
+- **Kurs kopieren** (Phase 8): Kursdateien werden als neue Einträge übernommen, der Inhalt im
+  Speicher wird nicht verdoppelt.
 - **Zeitzone**: Freigabe-Zeitpunkte in der Zeitzone der Lehrkraft eingeben, wie bei den Serien;
   Schüler sehen deutsche Zeit (Tabelle Zeile 109).
 - **Handy**: Kursseite zuerst fürs Handy gestalten (Tabelle: „Für das Handy optimiert“).
@@ -471,7 +521,7 @@ Phase 1 im Detail (der erste PR):
 | E1 | Wer darf den Schalter umlegen? | Anfangs nur Admins; ab Phase 3 auch die Lehrkraft für eigene Kurse |
 | E2 | Wie kommen Teilnehmer ohne eigenes Konto (Erwachsene `OTHER`, Kinder mit eigener Adresse) an den Kursinhalt? | Persönlicher Kurs-Link ohne Konto (wie Feedback-Link, signiert, nur lesen, Häkchen/Abgaben für genau diesen Teilnehmer); Kinder ohne eigene Adresse über das Elternkonto |
 | E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | **Entschieden 16.12.2026: WYSIWYG (z. B. Tiptap)**, so einfach wie möglich für Lehrkräfte |
-| E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | Verweis (spart Speicher); Löschen gesperrt, solange verwendet; bei Konto-Löschung einer Lehrkraft vorher Dateien an einen Admin übertragen |
+| E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | **Entschieden 16.12.2026: Dateien gehören dem Kurs** (Lehrkraft kann wechseln). Doppelte Dateien werden zentral erkannt und nur einmal gespeichert |
 | E5 | Automatische Tests einführen? | Ja, klein anfangen mit den Zugriffsregeln |
 | E6 | Format: nur Themen oder auch Wochen? | Themen in Phase 1, Wochen mit Phase 4 (Stunden pro Abschnitt) |
 | E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | Ja, Begriff „Hörprobe“ (laut Projekt-Notizen) |
