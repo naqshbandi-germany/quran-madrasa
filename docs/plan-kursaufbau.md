@@ -566,4 +566,8 @@ Phase 1 im Detail (der erste PR):
   Projektleitung). Die Entscheidungen dort werden gemeinsam gespeichert.
 - Erste lesende Testseite: Branch `vorschau/kursaufbau-testseite`, Seite
   `/teacher/kursaufbau/<kurs-id>` (nur Anzeige der vorhandenen Daten im Moodle-Aufbau, ändert nichts).
+- **Stand GitHub (16.12.2026):** Beide Branches sind gepusht, ohne Pull Request:
+  `docs/plan-kursaufbau` (dieser Plan mit allen Entscheidungen) und `vorschau/kursaufbau-testseite`
+  (Testseite). Lokal holen mit `git fetch origin` und `git switch <branch>`. Ein Pull Request wird
+  erst auf ausdrückliches Wort der Projektleitung geöffnet.
 - Nächster Schritt: Phase 1 (Abschnitt 8) lokal bauen.
