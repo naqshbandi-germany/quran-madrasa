@@ -1,0 +1,446 @@
+# Plan: Kursaufbau mit Abschnitten und Inhalten
+
+Stand: 16.12.2026. Entwurf zur Abstimmung mit der Projektleitung, noch nichts davon umgesetzt.
+
+Ziel: Die Grundfunktionen einer Lernplattform (Vorlage: Moodle, siehe Tabelle „Moodle-Funktionen
+zum Abhaken“) in die Madrasa-Plattform einbauen, damit alles in einem System läuft. Begonnen wird
+mit dem **Kursaufbau** (Abschnitte und Inhalte pro Kurs), weil Aufgaben, Tests, Abschluss,
+Zertifikate und Forum darauf aufbauen.
+
+## 1. Leitlinien
+
+1. **Nichts geht verloren, nichts zieht vorzeitig um.** Alle bestehenden Funktionen bleiben an
+   ihren alten Stellen, bis sie im Kursaufbau vollständig eingebaut und getestet sind. Erst dann
+   zieht eine Funktion um (Ablauf in Abschnitt 7).
+2. **Hinter einem Schalter pro Kurs.** Zwischenstände dürfen gemergt werden (Merge = Deploy),
+   weil der neue Kursaufbau ohne Schalter für niemanden sichtbar ist.
+3. **Nur hinzufügende Migrationen**, solange der Umzug läuft. Keine Spalte und keine Tabelle wird
+   gelöscht oder umbenannt, bevor die letzte Phase (Aufräumen) freigegeben ist.
+   `scripts/migrate-on-production.mjs` spielt Migrationen beim Deploy automatisch ein.
+4. **Neue Tabellen statt neuer Spalten an `Course`.** Neue Spalten an `Course` machen die
+   Vercel-Vorschau rot (ISR-Seiten bauen gegen die Produktions-DB, siehe Projekt-Notizen). Nach
+   dem Merge von #119 entfällt dieses Problem, die Regel schadet aber nicht.
+5. **Teilnehmer statt Konto.** Fortschritt, Abgaben und Abschluss hängen am `Participant`
+   (ein Konto kann mehrere Kinder anmelden), so wie heute schon `SessionEvaluation` und
+   `ReadingSample`.
+6. **Bestehende Bausteine wiederverwenden:** Mediathek (`MediaFile`, Blob-Speicher), Hörproben-
+   Rekorder, `PageHeader`/`ROW_ACTION`, `DateTimeField`, E-Mail-Vorlagen, Benachrichtigungs-Feed,
+   „Ansehen als“.
+7. **Repo ist öffentlich:** keine Schlüssel, URLs oder internen Zahlen in Code, Commits oder PRs.
+   Für den Kursaufbau sind **keine neuen Umgebungsvariablen** geplant. Falls doch eine nötig wird,
+   steht dabei, ob sie geheim oder öffentlich ist.
+
+## 2. Ausgangslage im Code
+
+| Bereich | Heute | Dateien |
+| --- | --- | --- |
+| Kurs | `Course` mit Titel, Beschreibung, Preis, Laufzeit, Stufe, Sichtbarkeit, Geheimlink | `prisma/schema.prisma` |
+| Live-Unterricht | `SessionSeries` → `ClassSession` (Jitsi/Zoom), `ScheduleSlot` für den Stundenplan | `src/lib/series*.ts`, Reiter „Sitzungen“ |
+| Notizen zur Stunde | `ClassSession.lessonContent`, `homework`, `readingRequest` (je ein Text) | `teacher/courses/[id]/sitzungen/[sessionId]` |
+| Auswertung | `SessionEvaluation`: Anwesenheit, Sure/Vers, Tadschwid 1–5, Kommentar | `src/lib/progress.ts` |
+| Hörproben | `ReadingSample` (Teilnehmer, Kurs, optional Stunde), `TrialSample` (ohne Konto) | `src/lib/reading-samples.ts`, `src/lib/trial-samples.ts` |
+| Probestunden | `TrialLesson` + `TrialGuest`, Gast ohne Konto mit persönlichem Link | `src/lib/trial-*.ts`, `teacher/termine` |
+| Warteliste | `WaitlistEntry` ohne Konto, Anzeige im Reiter „Teilnehmer“ | `src/lib/waitlist-*.ts` |
+| Einladungen | `Invitation` (Link/Mail, optional kostenlos, optional Hörprobe) | `src/lib/invite*.ts` |
+| Material | `MediaFile` pro Lehrkraft; nur per E-Mail an Schüler, im Kurs nicht abrufbar | `src/lib/media*.ts`, `api/media` |
+| Feedback | `SessionFeedback` nach der Stunde | `src/lib/session-feedback.ts` |
+| Lehrer-Kursseite | Reiter Teilnehmer, Sitzungen, Nachrichten, Einstellungen | `teacher/courses/[id]/course-tabs.tsx` |
+| Schüler-Kursseite | Dashboard-Karte + „Lernverlauf“ (`/dashboard/kurse/[courseId]`) + Hörprobe aufnehmen | `src/app/(site)/dashboard` |
+
+Wichtig für den Plan:
+
+- `/api/media/[id]` liefert Dateien **nur an Lehrkräfte und Admins**. Für Schüler braucht es
+  einen neuen, geprüften Abruf.
+- Wird eine Mediathek-Datei gelöscht, verschwindet sie samt Blob sofort (`deleteMediaFile`). Wird
+  das Konto einer Lehrkraft gelöscht, löschen sich ihre Dateien mit (`onDelete: Cascade`).
+- Es gibt **keinen Texteditor** mit Formatierung und **keine Unterstützung für Arabisch von
+  rechts nach links**.
+- Teilnehmer vom Typ `OTHER` (Erwachsene ohne eigenes Konto) und Kinder mit eigener Adresse
+  können sich **nicht anmelden**. Sie bekommen heute nur persönliche Links (Feedback, Hörprobe).
+- Es gibt **keine automatischen Tests**, nur Lint, Typprüfung und Build in der CI.
+
+## 3. Begriffe
+
+- **Kursaufbau:** die neue Kursseite aus Abschnitten und Inhalten.
+- **Abschnitt:** Gliederung eines Kurses, z. B. „Woche 1“, „Sure Al-Fatiha“, „Tadschwid: Nun
+  Sakina“. Optional mit Unterabschnitten.
+- **Inhalt:** ein Element in einem Abschnitt. Entweder **Material** (Textseite, Datei, Ordner,
+  Link, Text- und Medienfeld, Video/Audio, später Buch) oder **Aktivität** (später Aufgabe,
+  Hörprobe, Test, Abstimmung …).
+- **Baustein:** ein Inhalt, der eine bestehende Funktion in den Kursaufbau holt (Live-Unterricht,
+  Probestunde, Hörprobe, Warteliste).
+
+## 4. Datenmodell (Entwurf)
+
+Alle Tabellen sind neu. An bestehenden Tabellen kommen nur optionale Verweise dazu, und erst in
+der Phase, die sie braucht.
+
+```prisma
+// Schalter und Einstellungen des Kursaufbaus pro Kurs (eigene Tabelle, siehe Leitlinie 4).
+model CourseContentSettings {
+  courseId  String   @id
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  mode      CourseContentMode @default(OFF)
+  // Darstellung: Themen (frei benannte Abschnitte) oder Wochen (Abschnitte mit Datum)
+  format    CourseFormat @default(TOPICS)
+  updatedAt DateTime @updatedAt
+}
+
+enum CourseContentMode {
+  OFF      // nur alte Ansicht (Standard, auch wenn kein Eintrag existiert)
+  TEAM     // Lehrkraft des Kurses und Admins sehen und bearbeiten den Kursaufbau
+  ON       // auch Teilnehmer sehen den Kursaufbau
+}
+
+enum CourseFormat {
+  TOPICS
+  WEEKS
+}
+
+model CourseSection {
+  id             String    @id @default(cuid())
+  courseId       String
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  // Unterabschnitt: höchstens eine Ebene tief (Moodle 5 erlaubt auch nur eine)
+  parentId       String?
+  parent         CourseSection?  @relation("Subsections", fields: [parentId], references: [id], onDelete: Cascade)
+  children       CourseSection[] @relation("Subsections")
+  title          String
+  summary        String?   // kurzer Einleitungstext (Editor-Format, siehe Abschnitt 6.3)
+  position       Int
+  // Sichtbarkeit: verborgen oder erst ab einem Zeitpunkt (gespeichert in UTC, eingegeben in
+  // der Zeitzone der Lehrkraft wie bei den Terminserien)
+  isHidden       Boolean   @default(false)
+  availableFrom  DateTime?
+  // Für wen der Abschnitt gedacht ist (siehe Abschnitt 5.4): Teilnehmer, zusätzlich
+  // Probestunden-Gäste und Eingeladene, oder öffentlich als Kursvorschau
+  audience       SectionAudience @default(PARTICIPANTS)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  items CourseItem[]
+
+  @@index([courseId, position])
+}
+
+enum SectionAudience {
+  PARTICIPANTS
+  GUESTS        // auch Probestunden-Gäste, Eingeladene und Wartende (über ihren Link)
+  PUBLIC        // auch auf der öffentlichen Kursseite (Kursvorschau)
+}
+
+model CourseItem {
+  id             String      @id @default(cuid())
+  courseId       String      // doppelt zum Abschnitt, damit Zugriffsprüfungen eine Abfrage sparen
+  course         Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sectionId      String
+  section        CourseSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  type           CourseItemType
+  title          String
+  body           String?     // Text der Seite bzw. Beschreibung (Editor-Format)
+  url            String?     // Link, Video-Adresse
+  position       Int
+  isHidden       Boolean     @default(false)
+  availableFrom  DateTime?
+  // Optional einer Live-Stunde zugeordnet (z. B. Material oder Hausaufgabe zur Stunde)
+  sessionId      String?
+  session        ClassSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  // Abschluss: keiner, Häkchen durch Teilnehmer, automatisch beim Ansehen, später bei Abgabe
+  completion     CompletionRule @default(NONE)
+  // Typabhängige Einstellungen, die keine eigene Spalte brauchen (z. B. Anzeige als Liste/Kacheln)
+  settings       Json        @default("{}")
+  createdById    String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  files       CourseItemFile[]
+  completions CourseItemCompletion[]
+  views       CourseItemView[]
+
+  @@index([sectionId, position])
+  @@index([courseId])
+  @@index([sessionId])
+}
+
+enum CourseItemType {
+  PAGE          // Textseite
+  TEXT          // Text- und Medienfeld direkt auf der Kursseite
+  FILE          // eine Datei
+  FOLDER        // mehrere Dateien
+  LINK          // externe Webseite
+  VIDEO         // YouTube/Vimeo oder Audio/Video aus der Mediathek
+  LIVE          // Baustein Live-Unterricht (Phase 4)
+  // spätere Phasen: ASSIGNMENT, SAMPLE (Hörprobe), TRIAL, WAITLIST, BOOK, QUIZ, CHOICE, FORUM …
+}
+
+enum CompletionRule {
+  NONE
+  MANUAL
+  VIEW
+}
+
+// Datei eines Inhalts. Verweist auf die Mediathek (keine Kopie). Siehe Entscheidung E4.
+model CourseItemFile {
+  id          String    @id @default(cuid())
+  itemId      String
+  item        CourseItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  mediaFileId String
+  mediaFile   MediaFile  @relation(fields: [mediaFileId], references: [id], onDelete: Restrict)
+  position    Int
+
+  @@unique([itemId, mediaFileId])
+}
+
+// Erledigt-Häkchen pro Teilnehmer (Phase 3)
+model CourseItemCompletion {
+  itemId        String
+  item          CourseItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  completedAt   DateTime    @default(now())
+  // MANUAL (Häkchen), AUTO (angesehen/abgegeben) oder TEACHER (von der Lehrkraft gesetzt)
+  source        String
+
+  @@id([itemId, participantId])
+}
+
+// Erster und letzter Abruf pro Teilnehmer (für „angesehen“ und den Bericht der Lehrkraft;
+// bewusst kein vollständiges Protokoll, siehe Datenschutz in Abschnitt 9)
+model CourseItemView {
+  itemId        String
+  item          CourseItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  firstViewedAt DateTime    @default(now())
+  lastViewedAt  DateTime    @default(now())
+
+  @@id([itemId, participantId])
+}
+```
+
+Dazu kommen die Gegenrelationen an `Course`, `Participant`, `MediaFile` und `ClassSession`
+(nur Prisma-Felder, keine neuen Spalten in diesen Tabellen).
+
+Später (eigene Phasen, hier nur zur Einordnung, damit das Modell jetzt schon passt):
+
+- `Submission` (Abgabe zu einem Inhalt pro Teilnehmer: Text, Dateien, Audio, Frist, Note,
+  Rückmeldung). `ReadingSample` und `TrialSample` bekommen dann ein optionales `itemId`.
+- `Question`, `QuestionCategory`, `QuizAttempt` für Tests.
+- `TrialLesson` und `Invitation` bekommen ein optionales `itemId`, wenn Probestunde und Einladung
+  als Baustein im Kursaufbau stehen.
+
+## 5. Funktionen und Oberfläche
+
+### 5.1 Lehrkraft und Admin
+
+- Neuer Reiter **„Kursinhalt“** in der Kursverwaltung (`/teacher/courses/[id]/inhalt`), zwischen
+  „Teilnehmer“ und „Sitzungen“. Nur sichtbar, wenn der Schalter auf `TEAM` oder `ON` steht.
+- Abschnitte anlegen, umbenennen, verbergen, ab Datum freigeben, verschieben (Knöpfe „nach oben“ /
+  „nach unten“ statt Ziehen: einfacher, geht auf dem Handy und ist barrierefrei), löschen mit
+  Rückfrage.
+- Inhalte anlegen über „Inhalt hinzufügen“ → Auswahl des Typs → Formular (`max-w-4xl`, wie alle
+  Formulare). Bearbeiten, verbergen, verschieben (auch in einen anderen Abschnitt), löschen.
+- Dateien aus der Mediathek wählen oder direkt hochladen (landet dann auch in der Mediathek).
+- **Vorschau als Teilnehmer** über den vorhandenen Modus „Ansehen als“ (Admins) und einen Knopf
+  „So sehen es die Teilnehmer“ für Lehrkräfte.
+- Der Schalter steht unter **Einstellungen** des Kurses. Anfangs dürfen ihn nur Admins umlegen
+  (Entscheidung E1).
+
+### 5.2 Teilnehmer bzw. Konto-Inhaber
+
+- Die Kursseite `/dashboard/kurse/[courseId]` bekommt bei `ON` zwei Reiter: **„Kursinhalt“**
+  (neu, Standard) und **„Lernverlauf“** (heutige Seite, unverändert).
+- Abschnitte als aufklappbare Blöcke, Inhalte als Liste mit Symbol je Typ; Fortschrittsbalken
+  ab Phase 3.
+- Ein Konto mit mehreren Teilnehmern im selben Kurs wählt oben „Für wen?“ (z. B. zwei Kinder).
+  Häkchen und Abgaben gelten für den gewählten Teilnehmer.
+- Teilnehmer ohne eigenes Konto (`OTHER`, Kinder mit eigener Adresse): siehe Entscheidung E2.
+- Dashboard-Karte „Meine Kurse“: Hinweis „3 neue Inhalte“ und Link zum Kursinhalt.
+
+### 5.3 Dateien und Medien
+
+- Neuer Abruf `/api/kurs/datei/[itemId]/[fileId]` mit Prüfung: Lehrkraft des Kurses, Admin oder
+  Konto-Inhaber eines eingeschriebenen Teilnehmers; Inhalt nicht verborgen und schon freigegeben.
+  Ausgabe über das vorhandene `streamMediaFile` (privater Blob-Speicher bleibt privat).
+- Erlaubte Dateitypen erweitern: Audio `m4a`, `ogg`, `wav`, Video `mp4`, `webm` (heute nur `mp3`
+  und Dokumente/Bilder). Video nur mit Blob-Speicher (Datenbank-Grenze 4 MB).
+- PDFs und Bilder im Browser anzeigen, Audio/Video im eingebetteten Player.
+- YouTube/Vimeo: Einbettung erst nach Klick („Video laden, dabei werden Daten an YouTube
+  übertragen“), über `youtube-nocookie.com`. Datenschutzerklärung ergänzen.
+- Löschen einer Mediathek-Datei, die in einem Kurs verwendet wird: Hinweis mit Liste der Kurse,
+  Löschen erst nach Entfernen aus dem Kurs (Entscheidung E4).
+- Die Mail „Nachricht an Teilnehmer“ bekommt die Option „Dateien auch im Kurs ablegen“.
+
+### 5.4 Wer sieht was
+
+| Person | sieht Abschnitte mit `audience` | Zugang |
+| --- | --- | --- |
+| Lehrkraft des Kurses, Admin | alle, auch verborgene | Anmeldung |
+| eingeschriebener Teilnehmer | PARTICIPANTS, GUESTS, PUBLIC (nur sichtbar und freigegeben) | Konto bzw. Entscheidung E2 |
+| Probestunden-Gast, Eingeladener, Wartender | GUESTS, PUBLIC | persönlicher Link ohne Konto |
+| alle | PUBLIC | öffentliche Kursseite (Kursvorschau) |
+
+Die Prüfung liegt an einer Stelle (`src/lib/course-content-access.ts`) und wird von Seiten,
+Datei-Abruf und Aktionen gleichermaßen genutzt. Ein abgelaufenes Abo (Enrollment entfernt)
+beendet den Zugang.
+
+## 6. Querschnittsthemen
+
+### 6.1 Schalter
+
+- Kein Eintrag in `CourseContentSettings` = `OFF`. Alle bestehenden Kurse bleiben also unverändert.
+- `TEAM`: Lehrkraft und Admins bauen den Kurs auf, Teilnehmer merken nichts.
+- `ON`: Teilnehmer sehen den Kursaufbau zusätzlich zu allem, was es heute gibt.
+- Der Schalter steuert nur die Anzeige. Daten bleiben beim Zurückschalten erhalten.
+- Später (Phase 7): Standard für neue Kurse auf `ON`, danach Schalter entfernen.
+
+### 6.2 Arabisch und Rechts-nach-links
+
+- Alle Textfelder des Kursaufbaus mit `dir="auto"`, damit arabische Absätze von rechts nach links
+  laufen, deutsche von links nach rechts.
+- Eine Schrift für Arabisch über `next/font` (z. B. Amiri oder Noto Naskh Arabic, wie die
+  vorhandenen Schriften in `src/lib/fonts.ts`). Für Quran-Text später ggf. eine Uthmani-Schrift.
+- Im Editor ein Knopf „Arabisch“ für einen Absatz mit rechts-nach-links und größerer Schrift.
+- Die Oberfläche selbst bleibt deutsch. Mehrsprachigkeit ist ein eigenes Projekt (Tabelle Zeile 74).
+
+### 6.3 Texteditor
+
+- Vorschlag: **Markdown mit Werkzeugleiste und Vorschau** (fett, kursiv, Überschrift, Liste, Link,
+  Bild aus der Mediathek, Arabisch-Absatz). Gespeichert wird Markdown, angezeigt wird es über
+  eine Bibliothek mit HTML-Bereinigung (z. B. `react-markdown` ohne rohes HTML).
+- Alternative: ein WYSIWYG-Editor (z. B. Tiptap). Komfortabler, aber größere Abhängigkeit
+  (Entscheidung E3).
+- Derselbe Editor ersetzt später die einfachen Textfelder „Was durchgenommen wurde“ und
+  „Hausaufgabe“.
+
+### 6.4 Benachrichtigungen und Mails
+
+- Optional „Teilnehmer über neue Inhalte informieren“ beim Speichern: eine gesammelte Mail
+  (höchstens einmal am Tag, über den vorhandenen Erinnerungs-Cron), beginnt mit „Salam alaykum
+  {{name}},“, abbestellbar als neue Art in `src/lib/email-optout-types.ts`.
+- Neuer Standardtext in `src/lib/email-defaults.ts`, damit Admins und Lehrkräfte ihn anpassen
+  können.
+- Ab Aufgaben (Phase 5): Ereignis „Abgabe eingegangen“ im Feed (`NotificationType`), Frist im
+  Kalender-Abo (iCal) und in den Erinnerungen.
+
+### 6.5 Rechte, Sicherheit, Datenschutz
+
+- Lehrkräfte bearbeiten nur ihre Kurse, Admins alle (`requireManagedCourse`).
+- Alle Aktionen sind Server-Aktionen mit Prüfung auf dem Server, nie nur in der Oberfläche.
+- „Ansehen als“ blockiert schon heute alle Änderungen (`src/proxy.ts`); gilt auch für Häkchen.
+- Neue Pfade in `src/proxy.ts` und `src/auth.config.ts` eintragen (geschützt bzw. Gast-Links).
+- Im Vorschau-Modus (`SITE_PREVIEW_CODE`) gilt die Kursvorschau als öffentliche Seite und ist
+  ebenfalls gesperrt.
+- Datensparsam: nur erster/letzter Abruf und Häkchen speichern, kein Klick-Protokoll. Kinder sind
+  betroffen, deshalb vor Phase 3 kurz mit der Projektleitung abstimmen und die
+  Datenschutzerklärung ergänzen (Abrufe, Häkchen, YouTube-Einbettung, später Abgaben).
+- Texte aus dem Editor werden bereinigt angezeigt (kein eingeschleustes HTML/Skript).
+- Links und Einbettungen nur über `https`.
+
+### 6.6 Weiteres, das mitbedacht werden muss
+
+- **Kurs „Aufsteigen lassen“**: Inhalte bleiben im Kurs. Für den Inhalt des neuen Levels braucht es
+  „Inhalte aus anderem Kurs übernehmen“ (Tabelle Zeile 13), siehe Phase 8.
+- **Kurs löschen**: Abschnitte und Inhalte löschen sich mit, die Mediathek-Dateien bleiben.
+- **Wechsel der Lehrkraft eines Kurses**: verknüpfte Dateien gehören weiter der alten Lehrkraft
+  (Entscheidung E4).
+- **Zeitzone**: Freigabe-Zeitpunkte in der Zeitzone der Lehrkraft eingeben, wie bei den Serien;
+  Schüler sehen deutsche Zeit (Tabelle Zeile 109).
+- **Handy**: Kursseite zuerst fürs Handy gestalten (Tabelle: „Für das Handy optimiert“).
+- **Cache**: nach jeder Änderung `revalidatePath` für Lehrer- und Schülerseite.
+- **Testdaten**: `prisma/seed.ts` bzw. `seed:vorschau` (#119) und Codespaces (#120) um einen
+  Beispielkurs mit Abschnitten und Inhalten erweitern.
+- **Andere offene Branches** (`feature/familienpreis`, `feature/foerdermodell`,
+  `feature/kalkulation`) ändern ebenfalls `schema.prisma`. Migrationen bekommen eigene
+  Zeitstempel; vor jedem Merge mit `main` abgleichen.
+- **Begriffe**: In der Oberfläche durchgehend „Hörprobe“ (heute steht im Schülerbereich noch
+  „Leseprobe aufnehmen“).
+- **Dokumentation**: `docs/projekt-notizen.md` (fachliche Entscheidungen), README und die
+  Spalte I der Funktionstabelle nach jeder Phase nachziehen.
+
+## 7. Umzug der bestehenden Funktionen
+
+Jede Funktion durchläuft dieselben fünf Stufen. Erst wenn Stufe 4 für alle Kurse erreicht ist und
+die Projektleitung zustimmt, kommt Stufe 5.
+
+1. **Neu bauen**: Baustein im Kursaufbau, alte Stelle unverändert.
+2. **Parallel testen**: in einem Testkurs mit Schalter `TEAM`, dann `ON`.
+3. **Daten verbinden**: bestehende Daten erscheinen im Baustein (Lesen aus denselben Tabellen
+   oder einmaliges Übernahme-Skript, das man wiederholen kann, ohne Doppelte zu erzeugen).
+4. **Umleiten**: Kurse mit `ON` zeigen an der alten Stelle einen Hinweis bzw. Link zum Kursinhalt.
+5. **Alte Stelle entfernen**: eigener PR, eigenes Okay.
+
+| Bestehende Funktion | Ziel im Kursaufbau | Daten | Phase |
+| --- | --- | --- | --- |
+| Live-Stunden, Terminserien, Stundenplan, „Klasse beitreten“ | Baustein „Live-Unterricht“ ganz oben im Kurs: nächste Stunde mit Beitreten-Knopf, Liste der Termine. Optional: Stunden einem Abschnitt zuordnen (Wochenformat) | bleibt in `ClassSession`/`SessionSeries`; Anlegen weiter im Reiter „Sitzungen“ | 4 |
+| „Was durchgenommen wurde“ (`lessonContent`) | erscheint im Abschnitt der Stunde bzw. im Baustein „Live-Unterricht“ | liest weiter `ClassSession` | 4 |
+| Hausaufgabe (`homework`) | wird zur Aufgabe (mit oder ohne Abgabe), der Stunde zugeordnet | Übernahme-Skript in `CourseItem` Typ Aufgabe; alte Spalte bleibt bis Stufe 5 | 5 |
+| Material per E-Mail | Datei/Ordner im Kurs; Mail kann weiter verschickt werden und verlinkt auf den Kurs | neue Tabellen, Mediathek unverändert | 2 |
+| Hörprobe vor der Stunde (`readingRequest` + `ReadingSample`) | Aktivität „Hörprobe“ (Aufgabe mit Audio-Abgabe): Bitte, Frist, Aufnahme, Kommentar der Lehrkraft | `ReadingSample.itemId` (optional, neu); alte ohne `itemId` bleiben gültig | 5 |
+| Hörprobe zur Einladung / Probestunde (`TrialSample`) | Hörprobe im Aufnahme-Bereich (Abschnitt mit `audience = GUESTS`) | `TrialSample.itemId` (optional, neu); Übernahme ins Schülerprofil wie heute | 6 |
+| Probestunden (`TrialLesson`, `TrialGuest`) | Baustein „Probestunde“ im Aufnahme-Bereich; Gast sieht über seinen Link Termin, Raum-Link, Hörprobe und die Abschnitte für Gäste | `TrialLesson.itemId` (optional, neu); Anlegen auch weiter unter „Termine“ | 6 |
+| Warteliste (`WaitlistEntry`) | Baustein „Warteliste“ im Aufnahme-Bereich und auf der Kursvorschau; Wartende sehen Abschnitte für Gäste; Verwaltung weiter im Reiter „Teilnehmer“ | bleibt in `WaitlistEntry`, dazu ein persönlicher Link wie bei Probestunden | 6 |
+| Einladungen (`Invitation`) | Einladung führt auf die Kursvorschau mit Abschnitten für Gäste | bleibt, optional `itemId` | 6 |
+| Lernstand, Tadschwid, Anwesenheit | bleibt „Lernverlauf“; später Teil der Bewertungsübersicht | unverändert | 9+ |
+| Feedback nach der Stunde | bleibt, wird im Baustein „Live-Unterricht“ verlinkt | unverändert | 4 |
+| WhatsApp-Gruppe | bleibt, bis ein Forum/Chat entschieden ist | unverändert | – |
+
+**Aufnahme-Bereich:** Jeder Kurs bekommt (ab Phase 6) einen festen ersten Abschnitt „Vor dem Kurs“
+mit `audience = GUESTS`, ähnlich dem Abschnitt „Allgemein“ in Moodle. Dort stehen Probestunde,
+Hörprobe zur Aufnahme, Warteliste und Material für Interessenten. So sind die vier geforderten
+Funktionen Teil des Kursaufbaus, ohne dass sich der Ablauf für Gäste ohne Konto ändert.
+
+## 8. Phasen
+
+Jede Phase ist ein oder mehrere PRs, jeweils hinter dem Schalter, jeweils mit Test in der Vorschau
+(#119) oder im Codespace (#120) und mit Okay der Projektleitung vor dem Merge.
+
+| Phase | Inhalt | Tabelle (Zeilen) |
+| --- | --- | --- |
+| 0 | Vorbereitung: #119 und #120 mergen, Prioritäten setzen, offene Entscheidungen klären | – |
+| 1 | Grundgerüst: Schalter, Abschnitte (auch Unterabschnitte), Inhalte Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben; Reiter „Kursinhalt“ (Lehrkraft) und Kursinhalt-Ansicht (Teilnehmer) | 8, 9, 15, 16, 19, 20 |
+| 2 | Dateien und Medien: Datei, Ordner, Audio/Video-Player, YouTube mit Zwei-Klick, geschützter Abruf, Mediathek-Verknüpfung, Texteditor, Arabisch/RTL | 17, 18, 23, 72, 73, 75, 77 |
+| 3 | Aktivitätsabschluss: Häkchen manuell und „angesehen“, Fortschrittsbalken, Übersicht für Lehrkraft und Eltern | 11, 68 |
+| 4 | Baustein Live-Unterricht: Termine, Beitreten, Notizen der Stunden, Feedback-Link, optional Stunden pro Abschnitt (Wochenformat) | 7 |
+| 5 | Aufgaben mit Abgabe (Text, Datei, Audio), Fristen, Rückmeldung, einfache Bewertung; Hörprobe und Hausaufgabe ziehen hierher um | 24, 44, 64 |
+| 6 | Aufnahme-Bereich: Probestunde, Hörprobe zur Aufnahme, Warteliste, Einladungen, Kursvorschau für Gäste | 52 |
+| 7 | Umstellung: Schalter für alle Kurse auf `ON`, alte Stellen entfernen (Stufe 5), Schalter ausbauen | – |
+| 8 | Kurs kopieren und Inhalte aus anderem Kurs übernehmen (wichtig für „Aufsteigen lassen“) | 13 |
+| 9+ | Tests/Quiz mit Fragensammlung, Kursabschluss und Zertifikate, Forum/Mitteilungen, Buch, Abstimmung, Mehrsprachigkeit … nach den Prioritäten der Tabelle | 21, 25–29, 41, 42, 61, 74 |
+
+Phase 1 im Detail (der erste PR):
+
+1. Migration mit `CourseContentSettings`, `CourseSection`, `CourseItem` (nur Typen PAGE, TEXT, LINK).
+2. `src/lib/course-content.ts` (Laden, Sortieren) und `src/lib/course-content-access.ts` (wer sieht was).
+3. `src/lib/course-content-actions.ts` (Server-Aktionen: anlegen, bearbeiten, verschieben,
+   verbergen, löschen).
+4. Reiter „Kursinhalt“ in `course-tabs.tsx` (nur bei `TEAM`/`ON`), Seite `inhalt/page.tsx` mit
+   Formularen; Schalter unter „Einstellungen“ (nur Admins).
+5. Schülerseite: Reiter „Kursinhalt“ unter `/dashboard/kurse/[courseId]` bei `ON`.
+6. Testdaten im Seed, Abschnitt in `docs/projekt-notizen.md`, Spalte I der Tabelle aktualisieren.
+
+## 9. Testen
+
+- Rollen, die jede Phase durchspielt: Admin, Lehrkraft (eigener und fremder Kurs), Konto-Inhaber mit
+  zwei Kindern im selben Kurs, erwachsener Teilnehmer ohne Konto, Probestunden-Gast, Person auf der
+  Warteliste, nicht angemeldeter Besucher, Admin in „Ansehen als“.
+- Fälle: verborgen, Freigabe in der Zukunft, Abo beendet, Kurs versteckt (Geheimlink), Datei
+  gelöscht, Handy-Ansicht, arabischer Text.
+- Vorschlag: für die Zugriffsregeln (`course-content-access.ts`) die ersten automatischen Tests
+  einführen (z. B. mit dem in Node eingebauten Test-Runner, ohne neue Abhängigkeit) und in die CI
+  aufnehmen (Entscheidung E5).
+
+## 10. Offene Entscheidungen
+
+| Nr. | Frage | Vorschlag |
+| --- | --- | --- |
+| E1 | Wer darf den Schalter umlegen? | Anfangs nur Admins; ab Phase 3 auch die Lehrkraft für eigene Kurse |
+| E2 | Wie kommen Teilnehmer ohne eigenes Konto (Erwachsene `OTHER`, Kinder mit eigener Adresse) an den Kursinhalt? | Persönlicher Kurs-Link ohne Konto (wie Feedback-Link, signiert, nur lesen, Häkchen/Abgaben für genau diesen Teilnehmer); Kinder ohne eigene Adresse über das Elternkonto |
+| E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | Markdown mit Werkzeugleiste und Vorschau |
+| E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | Verweis (spart Speicher); Löschen gesperrt, solange verwendet; bei Konto-Löschung einer Lehrkraft vorher Dateien an einen Admin übertragen |
+| E5 | Automatische Tests einführen? | Ja, klein anfangen mit den Zugriffsregeln |
+| E6 | Format: nur Themen oder auch Wochen? | Themen in Phase 1, Wochen mit Phase 4 (Stunden pro Abschnitt) |
+| E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | Ja, Begriff „Hörprobe“ (laut Projekt-Notizen) |
+| E8 | Kursabschluss (Tabelle Zeile 12) ist nicht angehakt, Zertifikate (Zeile 41) schon. Braucht es den Kursabschluss? | Ja, Zertifikate setzen ihn voraus; in der Tabelle anhaken |
+| E9 | Benachrichtigung bei neuen Inhalten? | Ja, gesammelt einmal am Tag, abbestellbar |
+| E10 | Wie viele Unterabschnitt-Ebenen? | Eine (wie Moodle) |
