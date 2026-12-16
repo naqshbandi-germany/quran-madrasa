@@ -66,6 +66,8 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
   const inFlight = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastOk = useRef(true);
+  // Ungesendete Sprachnachrichten je Thema (gemeldet vom Rekorder)
+  const pendingVoice = useRef(new Map<string, () => Promise<boolean>>());
 
   const flush = useCallback(async () => {
     if (inFlight.current || !dirty.current) return;
@@ -116,6 +118,23 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
   // Fertig: alles Offene speichern und erst danach auf die Danke-Seite wechseln.
   async function finish() {
     if (finishing) return;
+    // Ungesendete Sprachnachricht nicht stillschweigend verlieren: nachfragen und mitsenden.
+    // Bei „Abbrechen“ oder wenn das Senden nicht klappt, bleibt man auf dem Bogen.
+    const voice = [...pendingVoice.current.values()];
+    if (voice.length > 0) {
+      const ask =
+        voice.length === 1
+          ? "Deine Sprachnachricht ist noch nicht gesendet – jetzt senden?"
+          : "Deine Sprachnachrichten sind noch nicht gesendet – jetzt senden?";
+      if (!window.confirm(ask)) return;
+      setFinishing(true);
+      const results = [];
+      for (const sendPending of voice) results.push(await sendPending());
+      if (results.some((ok) => !ok)) {
+        setFinishing(false);
+        return;
+      }
+    }
     setFinishing(true);
     if (timer.current) clearTimeout(timer.current);
     const wait = () => new Promise((r) => setTimeout(r, 100));
@@ -174,6 +193,10 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
         recordings={recordings.filter((r) => r.topic === topic)}
         recordingsLeft={recordingsLeft}
         onDelete={deleteRecording}
+        onPendingVoice={(sendPending) => {
+          if (sendPending) pendingVoice.current.set(topic, sendPending);
+          else pendingVoice.current.delete(topic);
+        }}
       />
     );
   }
@@ -268,7 +291,7 @@ export function FeedbackForm({ token, initial, recordings, maxRecordings, conten
           type="button"
           onClick={() => void finish()}
           disabled={finishing}
-          className="btn-primary px-5 py-2 hover:bg-azure-700 active:bg-azure-800 disabled:opacity-70"
+          className="btn-primary px-5 py-2 disabled:opacity-70"
         >
           {finishing ? "Einen Moment …" : "Fertig"}
         </button>
@@ -302,6 +325,7 @@ function NoteBlock({
   recordings,
   recordingsLeft,
   onDelete,
+  onPendingVoice,
 }: {
   topic: string;
   label: string;
@@ -312,6 +336,7 @@ function NoteBlock({
   recordings: RecordingInfo[];
   recordingsLeft: number;
   onDelete: (id: string) => void;
+  onPendingVoice: (sendPending: (() => Promise<boolean>) | null) => void;
 }) {
   const [open, setOpen] = useState(alwaysOpen || Boolean(text) || recordings.length > 0);
   const [recorderOpen, setRecorderOpen] = useState(false);
@@ -350,6 +375,7 @@ function NoteBlock({
           courseId=""
           participants={[]}
           sessions={[]}
+          onPendingChange={onPendingVoice}
           upload={{
             url: "/api/rueckmeldung/aufnahme",
             fields: { token, topic },
