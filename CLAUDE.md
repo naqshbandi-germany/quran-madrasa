@@ -18,12 +18,16 @@ und ein Protokoll in `docs/protokolle/` anlegen. Beschlüsse unten an `docs/ents
 
 Niemand und kein Claude schreibt direkt nach `main` (Merge = Deploy auf Produktion). Jede Änderung –
 Code und docs – kommt auf einen eigenen Branch `<name>/<thema>` und wird gepusht (vorher kurz fragen,
-siehe Arbeitsregeln). Daraus entsteht automatisch ein Pull Request, und Ibrahim wird benachrichtigt.
+siehe Arbeitsregeln). Ist die Arbeit fertig, legt Claude einen Pull Request an und trägt `ibi99` als
+Prüfer ein (bei Zwischenständen als Draft).
 
-Übernehmen nach `main`: Bittet Ibrahim Claude darum (z. B. „merge 97“), übernimmt Claude den genannten
-Pull Request ohne weitere Rückfrage. Bittet jemand anderes darum, fragt Claude vorher ausdrücklich nach
-(z. B. „Du bist nicht die verantwortliche Person (Ibrahim). Soll ich Pull Request #12 trotzdem nach
-`main` übernehmen?“) und übernimmt erst nach klarem Ja. Von sich aus übernimmt Claude nie.
+Übernehmen nach `main`:
+- Gemergt wird nur von der Projektleitung (GitHub-Konto `ibi99`). Schreibt sie „merge 97“,
+  mergt Claude den PR ohne weitere Rückfrage.
+- Bittet jemand anderes darum, mergt Claude nicht, sondern verweist auf die Projektleitung
+  (PR zur Freigabe vorlegen).
+- Von sich aus mergt Claude nie.
+- `main` ist auf GitHub geschützt: Änderungen nur per PR, pushen/mergen darf nur `ibi99`.
 
 ## Commits, Aufgaben, Sicherheit
 
