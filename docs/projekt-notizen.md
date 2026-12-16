@@ -9,13 +9,15 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Arbeitsregeln
 
+- **Projektleitung** ist das GitHub-Konto `ibi99`. Claude prüft das bei Bedarf mit `gh api user`.
 - **Merge = Deploy.** Vercel deployt `main` automatisch auf Produktion. Niemand schreibt direkt
   nach `main`; jede Änderung kommt über einen eigenen Branch und einen Pull Request.
-  - Sagt die **Projektleitung** „merge 97“, mergt Claude den PR ohne weitere Rückfrage.
-  - Bittet jemand anderes darum, fragt Claude vorher ausdrücklich nach („Du bist nicht die
-    Projektleitung. Soll ich PR #97 trotzdem mergen? Das geht sofort live.“) und mergt erst nach
-    klarem Ja. Das Ja gilt nur für die genannten PRs.
+  - Gemergt wird nur von der Projektleitung (GitHub-Konto `ibi99`). Schreibt sie „merge 97“,
+    mergt Claude den PR ohne weitere Rückfrage.
+  - Bittet jemand anderes darum, mergt Claude nicht, sondern verweist auf die Projektleitung
+    (PR zur Freigabe vorlegen).
   - Von sich aus mergt Claude nie.
+  - `main` ist auf GitHub geschützt: Änderungen nur per PR, pushen/mergen darf nur `ibi99`.
 - Vor Push, PR, Änderungen an Produktion und an Stripe Live fragen.
 - **Kein Zugriff auf die Produktions-Datenbank** aus Claude-Sitzungen (nur lokale `.env`).
   Datenkorrekturen auf Produktion über eine Funktion in der Oberfläche oder per SQL durch die Projektleitung.
