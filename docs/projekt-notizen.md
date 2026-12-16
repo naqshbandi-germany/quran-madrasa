@@ -1,6 +1,6 @@
 # Projekt-Notizen
 
-Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 03.12.2026.
+Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 11.12.2026.
 Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ändert.
 
 > **Das GitHub-Repo ist öffentlich.** Keine Passwörter, Schlüssel, Zugangscodes, E-Mail-Adressen,
@@ -9,9 +9,16 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Arbeitsregeln
 
-- **Merge = Deploy.** Vercel deployt `main` automatisch auf Produktion. Gemergt wird nur nach
-  ausdrücklichem Okay der Projektleitung (z. B. „merge 97“). Ebenso vor Push, PR, Änderungen an
-  Produktion und an Stripe Live fragen.
+- **Projektleitung** ist das GitHub-Konto `ibi99`. Claude prüft das bei Bedarf mit `gh api user`.
+- **Merge = Deploy.** Vercel deployt `main` automatisch auf Produktion. Niemand schreibt direkt
+  nach `main`; jede Änderung kommt über einen eigenen Branch und einen Pull Request.
+  - Gemergt wird nur von der Projektleitung (GitHub-Konto `ibi99`). Schreibt sie „merge 97“,
+    mergt Claude den PR ohne weitere Rückfrage.
+  - Bittet jemand anderes darum, mergt Claude nicht, sondern verweist auf die Projektleitung
+    (PR zur Freigabe vorlegen).
+  - Von sich aus mergt Claude nie.
+  - `main` ist auf GitHub geschützt: Änderungen nur per PR, pushen/mergen darf nur `ibi99`.
+- Vor Push, PR, Änderungen an Produktion und an Stripe Live fragen.
 - **Kein Zugriff auf die Produktions-Datenbank** aus Claude-Sitzungen (nur lokale `.env`).
   Datenkorrekturen auf Produktion über eine Funktion in der Oberfläche oder per SQL durch die Projektleitung.
 - **Umgebungsvariablen:** Bei jeder Variable, die jemand in Vercel, `.env` oder cron-job.org eintragen
