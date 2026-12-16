@@ -1,6 +1,6 @@
 # Plan: Kursaufbau mit Abschnitten und Inhalten
 
-Stand: 16.12.2026. Entwurf zur Abstimmung mit der Projektleitung, noch nichts davon umgesetzt.
+Stand: 16.12.2026. Entscheidungen E1–E10 getroffen (Abschnitt 10), noch nichts davon umgesetzt.
 
 Ziel: Die Grundfunktionen einer Lernplattform (Vorlage: Moodle, siehe Tabelle „Moodle-Funktionen
 zum Abhaken“) in die Madrasa-Plattform einbauen, damit alles in einem System läuft. Begonnen wird
@@ -499,14 +499,15 @@ Funktionen Teil des Kursaufbaus, ohne dass sich der Ablauf für Gäste ohne Kont
 
 ## 8. Phasen
 
-Jede Phase ist ein oder mehrere PRs, jeweils hinter dem Schalter, jeweils mit Test in der Vorschau
-(#119) oder im Codespace (#120) und mit Okay der Projektleitung vor dem Merge.
+Jede Phase wird erst lokal (Docker) gebaut und getestet, bis das Ergebnis passt. Erst dann wird
+gepusht und **ein** PR pro Phase geöffnet (möglichst wenige PRs, um den Admin nicht zu stören),
+jeweils hinter dem Schalter und mit Okay der Projektleitung vor dem Merge.
 
 | Phase | Inhalt | Tabelle (Zeilen) |
 | --- | --- | --- |
-| 0 | Vorbereitung: #119 und #120 mergen, Prioritäten setzen, offene Entscheidungen klären | – |
-| 1 | Grundgerüst: Schalter, Kursnavigation und Kursseite wie in Moodle (Kursindex, Bearbeitungsmodus, Aktivitätsauswahl), Kursformat Themen oder Wochen (Auswahl durch die Lehrkraft), Abschnitte (auch Unterabschnitte), Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben | 8, 9, 15, 16, 19, 20 |
-| 2 | Dateien und Medien: Datei, Ordner, Audio/Video-Player, YouTube mit Zwei-Klick, geschützter Abruf, Mediathek-Verknüpfung, Texteditor, Arabisch/RTL | 17, 18, 23, 72, 73, 75, 77 |
+| 0 | Vorbereitung: lokale Docker-Umgebung, Prioritäten in der Tabelle setzen; Entscheidungen E1–E10 erledigt (16.12.2026) | – |
+| 1 | Grundgerüst: Schalter, Kursnavigation und Kursseite wie in Moodle (Kursindex, Bearbeitungsmodus, Aktivitätsauswahl), Kursformat Themen oder Wochen (Auswahl durch die Lehrkraft), Abschnitte (auch Unterabschnitte), Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben; **WYSIWYG-Editor (Tiptap, E3) schon hier, weil die Textseite ihn braucht** | 8, 9, 15, 16, 19, 20 |
+| 2 | Dateien und Medien: Datei, Ordner, Audio/Video-Player, YouTube mit Zwei-Klick, geschützter Abruf, Kursdateien mit Erkennung doppelter Dateien (E4), Arabisch/RTL im Editor | 17, 18, 23, 72, 73, 75, 77 |
 | 3 | Aktivitätsabschluss: Häkchen manuell und „angesehen“, Fortschrittsbalken, Übersicht für Lehrkraft und Eltern | 11, 68 |
 | 4 | Baustein Live-Unterricht: Termine, Beitreten, Notizen der Stunden, Feedback-Link, optional Stunden pro Abschnitt (Wochenformat) | 7 |
 | 5 | Aufgaben mit Abgabe (Text, Datei, Audio), Fristen, Rückmeldung, einfache Bewertung; Hörprobe und Hausaufgabe ziehen hierher um | 24, 44, 64 |
@@ -535,21 +536,34 @@ Phase 1 im Detail (der erste PR):
   Warteliste, nicht angemeldeter Besucher, Admin in „Ansehen als“.
 - Fälle: verborgen, Freigabe in der Zukunft, Abo beendet, Kurs versteckt (Geheimlink), Datei
   gelöscht, Handy-Ansicht, arabischer Text.
-- Vorschlag: für die Zugriffsregeln (`course-content-access.ts`) die ersten automatischen Tests
-  einführen (z. B. mit dem in Node eingebauten Test-Runner, ohne neue Abhängigkeit) und in die CI
+- Entschieden (E5): für die Zugriffsregeln (`course-content-access.ts`) und das Löschen von
+  Dateien (E4) die ersten automatischen Tests einführen (z. B. mit dem in Node eingebauten Test-Runner, ohne neue Abhängigkeit) und in die CI
   aufnehmen (Entscheidung E5).
 
-## 10. Offene Entscheidungen
+## 10. Entscheidungen (alle getroffen am 16.12.2026)
 
-| Nr. | Frage | Vorschlag |
+| Nr. | Frage | Entscheidung |
 | --- | --- | --- |
-| E1 | Wer darf den Schalter umlegen? | Anfangs nur Admins; ab Phase 3 auch die Lehrkraft für eigene Kurse |
-| E2 | Wie kommen Teilnehmer ohne eigenes Konto (Erwachsene `OTHER`, Kinder mit eigener Adresse) an den Kursinhalt? | Persönlicher Kurs-Link ohne Konto (wie Feedback-Link, signiert, nur lesen, Häkchen/Abgaben für genau diesen Teilnehmer); Kinder ohne eigene Adresse über das Elternkonto |
-| E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | **Entschieden 16.12.2026: WYSIWYG (z. B. Tiptap)**, so einfach wie möglich für Lehrkräfte |
-| E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | **Entschieden 16.12.2026: Dateien gehören dem Kurs** (Lehrkraft kann wechseln). Doppelte Dateien werden zentral erkannt und nur einmal gespeichert |
-| E5 | Automatische Tests einführen? | Ja, klein anfangen mit den Zugriffsregeln |
-| E6 | Format: nur Themen oder auch Wochen? | **Entschieden 16.12.2026: Themen- und Wochenformat von Anfang an; die Lehrkraft wählt beim Einrichten selbst.** Kein soziales Format und kein Einzelaktivitätsformat; zur Kommunikation reichen die Ankündigungen. Stunden pro Abschnitt zuordnen weiter mit Phase 4 |
-| E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | Ja, Begriff „Hörprobe“ (laut Projekt-Notizen) |
-| E8 | Kursabschluss (Tabelle Zeile 12) ist nicht angehakt, Zertifikate (Zeile 41) schon. Braucht es den Kursabschluss? | Ja, Zertifikate setzen ihn voraus; in der Tabelle anhaken |
-| E9 | Benachrichtigung bei neuen Inhalten? | **Entschieden 16.12.2026: Die Schüler stellen in ihren E-Mail-Einstellungen selbst ein, welche Benachrichtigungen sie bekommen** (je sofort, täglich gesammelt oder keine; Standard täglich) |
-| E10 | Wie viele Unterabschnitt-Ebenen? | Eine (wie Moodle) |
+| E1 | Wer darf den Schalter umlegen? | **Entschieden:** anfangs nur Admins; ab Phase 3 auch die Lehrkraft für eigene Kurse |
+| E2 | Wie kommen Teilnehmer ohne eigenes Konto (Erwachsene `OTHER`, Kinder mit eigener Adresse) an den Kursinhalt? | **Entschieden:** persönlicher Kurs-Link ohne Konto (wie Feedback-Link, signiert, nur lesen, Häkchen/Abgaben für genau diesen Teilnehmer); Kinder ohne eigene Adresse über das Elternkonto |
+| E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | **Entschieden: WYSIWYG (z. B. Tiptap)**, so einfach wie möglich für Lehrkräfte |
+| E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | **Entschieden: Dateien gehören dem Kurs** (Lehrkraft kann wechseln). Doppelte Dateien werden zentral erkannt und nur einmal gespeichert |
+| E5 | Automatische Tests einführen? | **Entschieden:** ja, klein anfangen mit den Zugriffsregeln und dem Löschschutz für Dateien |
+| E6 | Format: nur Themen oder auch Wochen? | **Entschieden: Themen- und Wochenformat von Anfang an; die Lehrkraft wählt beim Einrichten selbst.** Kein soziales Format und kein Einzelaktivitätsformat; zur Kommunikation reichen die Ankündigungen. Stunden pro Abschnitt zuordnen weiter mit Phase 4 |
+| E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | **Entschieden:** ja, überall „Hörprobe“ |
+| E8 | Kursabschluss (Tabelle Zeile 12) ist nicht angehakt, Zertifikate (Zeile 41) schon. Braucht es den Kursabschluss? | **Entschieden:** ja, Zertifikate setzen ihn voraus; in der Tabelle anhaken |
+| E9 | Benachrichtigung bei neuen Inhalten? | **Entschieden: Die Schüler stellen in ihren E-Mail-Einstellungen selbst ein, welche Benachrichtigungen sie bekommen** (je sofort, täglich gesammelt oder keine; Standard täglich) |
+| E10 | Wie viele Unterabschnitt-Ebenen? | **Entschieden:** eine (wie Moodle), z. B. „Sure Al-Fatiha“ → „Aussprache“, „Bedeutung“ |
+
+## 11. Arbeitsweise und Weiterarbeit
+
+- Gebaut wird zuerst **lokal im Docker** (README „Lokales Setup“: `docker compose up -d`, `.env`
+  aus `.env.example`, `npx prisma migrate dev`, Seed, `npm run dev`). Live-Vorschau unter
+  `http://localhost:3000`. Ohne echte Schlüssel: `RESEND_API_KEY` leer lassen (Mails erscheinen
+  dann im Terminal), Stripe-Funktionen lokal nicht nutzen.
+- Gepusht wird erst, wenn das Ergebnis passt; PRs nur auf ausdrückliches Wort, möglichst wenige.
+- Klickbarer Entwurf mit den Entscheidungen: Claude-Artefakt „Plan Kursaufbau“ (Link bei der
+  Projektleitung). Die Entscheidungen dort werden gemeinsam gespeichert.
+- Erste lesende Testseite: Branch `vorschau/kursaufbau-testseite`, Seite
+  `/teacher/kursaufbau/<kurs-id>` (nur Anzeige der vorhandenen Daten im Moodle-Aufbau, ändert nichts).
+- Nächster Schritt: Phase 1 (Abschnitt 8) lokal bauen.
