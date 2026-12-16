@@ -231,33 +231,62 @@ Später (eigene Phasen, hier nur zur Einordnung, damit das Modell jetzt schon pa
 
 ## 5. Funktionen und Oberfläche
 
-### 5.1 Lehrkraft und Admin
+### 5.1 Anordnung wie in Moodle
 
-- Neuer Reiter **„Kursinhalt“** in der Kursverwaltung (`/teacher/courses/[id]/inhalt`), zwischen
-  „Teilnehmer“ und „Sitzungen“. Nur sichtbar, wenn der Schalter auf `TEAM` oder `ON` steht.
-- Abschnitte anlegen, umbenennen, verbergen, ab Datum freigeben, verschieben (Knöpfe „nach oben“ /
-  „nach unten“ statt Ziehen: einfacher, geht auf dem Handy und ist barrierefrei), löschen mit
-  Rückfrage.
-- Inhalte anlegen über „Inhalt hinzufügen“ → Auswahl des Typs → Formular (`max-w-4xl`, wie alle
-  Formulare). Bearbeiten, verbergen, verschieben (auch in einen anderen Abschnitt), löschen.
+Ist der Schalter auf `TEAM` (für das Team) bzw. `ON` (für alle), sieht die Kursseite aus wie in
+Moodle. Die heutigen Reiter werden dabei nur neu einsortiert, ihre Seiten bleiben zunächst dieselben.
+
+| Stelle wie in Moodle | Was dort liegt | Heute in der Madrasa |
+| --- | --- | --- |
+| Kopf: Kursname, rechts Schalter „Bearbeitungsmodus“ | Bearbeiten nur für Lehrkraft und Admins | Formulare direkt in den Reitern |
+| Kursnavigation: **Kurs** | Kursseite mit Abschnitten, Arbeitsmaterialien und Aktivitäten | neu |
+| Kursnavigation: **Einstellungen** | Kursdaten, Kursformat, Schalter Kursaufbau | Reiter „Einstellungen“ |
+| Kursnavigation: **Teilnehmer** | Eingeschriebene, Eingeladene, Warteliste, Einschreibemethoden | Reiter „Teilnehmer“ |
+| Kursnavigation: **Bewertungen** | Lernstand, Tadschwid, später Noten; für Teilnehmer der eigene Verlauf | Lernstand im Reiter „Teilnehmer“, „Lernverlauf“ im Schülerbereich |
+| Kursnavigation: **Berichte** | Aktivitätsabschluss, Anwesenheit, Feedback, Abrufe | Anwesenheit und Feedback im Reiter „Sitzungen“ |
+| Kursnavigation: **Mehr** | Nachrichten, Termine und Sitzungen, Kurs wiederverwenden (Phase 8), Fragensammlung (Phase 9+) | Reiter „Nachrichten“ und „Sitzungen“ |
+| **Kursindex** (linke Leiste, ein- und ausklappbar) | alle Abschnitte und Inhalte, mit Erledigt-Zeichen | neu |
+| **Blöcke** (rechte Leiste) | Anstehende Termine und Fristen; Neues im Kurs (Lehrkraft) bzw. Fortschritt (Teilnehmer) | Dashboard-Karte, Zähler am Reiter „Sitzungen“ |
+| Abschnitt **„Allgemein“** (immer oben) | Ankündigungen und Live-Unterricht (wie BigBlueButton in Moodle) | Stundenplan, „Klasse beitreten“, Nachrichten an alle |
+| Abschnitt für Gäste (Gastzugang) | Probestunde, Hörprobe zur Aufnahme, Warteliste | Probestunden unter „Termine“, Warteliste im Reiter „Teilnehmer“ |
+| Aktivität als Zeile | Symbol (Farbe je Zweck), Name, Datum/Frist, rechts der Erledigt-Knopf („Als erledigt kennzeichnen“ bzw. „Zu erledigen: Ansehen/Abgeben“) | neu |
+| „+ Aktivität oder Material hinzufügen“ je Abschnitt | Aktivitätsauswahl mit „Alle“, „Aktivitäten“, „Arbeitsmaterial“ | neu |
+| Menü ⋮ an Abschnitt und Aktivität | bearbeiten, nach oben/unten, verbergen, ab Datum freigeben, löschen | neu |
+| Aktivität öffnen | eigene Seite mit Brotkrumen „Kurs › Abschnitt › Aktivität“ und Erledigt-Bedingungen unter dem Titel | neu |
+
+Die Teilnehmer-Navigation hat nur **Kurs** und **Bewertungen** (dort der heutige „Lernverlauf“).
+Gäste sehen nur **Kurs** mit den Abschnitten für Gäste.
+
+Routen (Vorschlag): `/teacher/courses/[id]` bleibt der Einstieg; bei `TEAM`/`ON` zeigt er die
+Kursseite, die übrigen Stellen bekommen Unterpfade (`/einstellungen`, `/teilnehmer`,
+`/bewertungen`, `/berichte`, dazu die bestehenden `/sitzungen` und `/nachrichten` unter „Mehr“).
+Bei `OFF` bleibt alles wie heute. Für Teilnehmer: `/dashboard/kurse/[courseId]` (Kurs) und
+`/dashboard/kurse/[courseId]/bewertungen` (heutiger Lernverlauf).
+
+### 5.2 Bearbeiten (Lehrkraft und Admin)
+
+- Bearbeitungsmodus oben rechts einschalten. Erst dann erscheinen die Menüs ⋮, „+ Aktivität oder
+  Material hinzufügen“ und „+ Abschnitt hinzufügen“.
+- Abschnitte anlegen, umbenennen, verbergen, ab Datum freigeben, verschieben (Menüpunkte „Nach
+  oben“ / „Nach unten“ statt Ziehen: einfacher, geht auf dem Handy und ist barrierefrei), löschen
+  mit Rückfrage. „Allgemein“ lässt sich nicht löschen.
+- Aktivitäten und Material über die Aktivitätsauswahl → Formular (`max-w-4xl`, wie alle Formulare).
+  Bearbeiten, verbergen, verschieben (auch in einen anderen Abschnitt), löschen.
 - Dateien aus der Mediathek wählen oder direkt hochladen (landet dann auch in der Mediathek).
 - **Vorschau als Teilnehmer** über den vorhandenen Modus „Ansehen als“ (Admins) und einen Knopf
   „So sehen es die Teilnehmer“ für Lehrkräfte.
 - Der Schalter steht unter **Einstellungen** des Kurses. Anfangs dürfen ihn nur Admins umlegen
   (Entscheidung E1).
 
-### 5.2 Teilnehmer bzw. Konto-Inhaber
+### 5.3 Teilnehmer bzw. Konto-Inhaber
 
-- Die Kursseite `/dashboard/kurse/[courseId]` bekommt bei `ON` zwei Reiter: **„Kursinhalt“**
-  (neu, Standard) und **„Lernverlauf“** (heutige Seite, unverändert).
-- Abschnitte als aufklappbare Blöcke, Inhalte als Liste mit Symbol je Typ; Fortschrittsbalken
-  ab Phase 3.
-- Ein Konto mit mehreren Teilnehmern im selben Kurs wählt oben „Für wen?“ (z. B. zwei Kinder).
-  Häkchen und Abgaben gelten für den gewählten Teilnehmer.
+- Ein Konto mit mehreren Teilnehmern im selben Kurs wählt oben „Für“ (z. B. zwei Kinder).
+  Häkchen, Abgaben und Fortschritt gelten für den gewählten Teilnehmer.
+- Abschnitte aufklappbar, Kursindex links, Fortschrittsbalken ab Phase 3.
 - Teilnehmer ohne eigenes Konto (`OTHER`, Kinder mit eigener Adresse): siehe Entscheidung E2.
-- Dashboard-Karte „Meine Kurse“: Hinweis „3 neue Inhalte“ und Link zum Kursinhalt.
+- Dashboard-Karte „Meine Kurse“: Hinweis „3 neue Inhalte“ und Link zum Kurs.
 
-### 5.3 Dateien und Medien
+### 5.4 Dateien und Medien
 
 - Neuer Abruf `/api/kurs/datei/[itemId]/[fileId]` mit Prüfung: Lehrkraft des Kurses, Admin oder
   Konto-Inhaber eines eingeschriebenen Teilnehmers; Inhalt nicht verborgen und schon freigegeben.
@@ -271,7 +300,7 @@ Später (eigene Phasen, hier nur zur Einordnung, damit das Modell jetzt schon pa
   Löschen erst nach Entfernen aus dem Kurs (Entscheidung E4).
 - Die Mail „Nachricht an Teilnehmer“ bekommt die Option „Dateien auch im Kurs ablegen“.
 
-### 5.4 Wer sieht was
+### 5.5 Wer sieht was
 
 | Person | sieht Abschnitte mit `audience` | Zugang |
 | --- | --- | --- |
@@ -398,7 +427,7 @@ Jede Phase ist ein oder mehrere PRs, jeweils hinter dem Schalter, jeweils mit Te
 | Phase | Inhalt | Tabelle (Zeilen) |
 | --- | --- | --- |
 | 0 | Vorbereitung: #119 und #120 mergen, Prioritäten setzen, offene Entscheidungen klären | – |
-| 1 | Grundgerüst: Schalter, Abschnitte (auch Unterabschnitte), Inhalte Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben; Reiter „Kursinhalt“ (Lehrkraft) und Kursinhalt-Ansicht (Teilnehmer) | 8, 9, 15, 16, 19, 20 |
+| 1 | Grundgerüst: Schalter, Kursnavigation und Kursseite wie in Moodle (Kursindex, Bearbeitungsmodus, Aktivitätsauswahl), Abschnitte (auch Unterabschnitte), Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben | 8, 9, 15, 16, 19, 20 |
 | 2 | Dateien und Medien: Datei, Ordner, Audio/Video-Player, YouTube mit Zwei-Klick, geschützter Abruf, Mediathek-Verknüpfung, Texteditor, Arabisch/RTL | 17, 18, 23, 72, 73, 75, 77 |
 | 3 | Aktivitätsabschluss: Häkchen manuell und „angesehen“, Fortschrittsbalken, Übersicht für Lehrkraft und Eltern | 11, 68 |
 | 4 | Baustein Live-Unterricht: Termine, Beitreten, Notizen der Stunden, Feedback-Link, optional Stunden pro Abschnitt (Wochenformat) | 7 |
@@ -414,9 +443,11 @@ Phase 1 im Detail (der erste PR):
 2. `src/lib/course-content.ts` (Laden, Sortieren) und `src/lib/course-content-access.ts` (wer sieht was).
 3. `src/lib/course-content-actions.ts` (Server-Aktionen: anlegen, bearbeiten, verschieben,
    verbergen, löschen).
-4. Reiter „Kursinhalt“ in `course-tabs.tsx` (nur bei `TEAM`/`ON`), Seite `inhalt/page.tsx` mit
-   Formularen; Schalter unter „Einstellungen“ (nur Admins).
-5. Schülerseite: Reiter „Kursinhalt“ unter `/dashboard/kurse/[courseId]` bei `ON`.
+4. Kursnavigation wie in Moodle (Abschnitt 5.1) bei `TEAM`/`ON`: Kurs, Einstellungen,
+   Teilnehmer, Bewertungen, Berichte, Mehr; Kursseite mit Kursindex und Bearbeitungsmodus;
+   Schalter unter „Einstellungen“ (nur Admins). Bewertungen und Berichte zeigen anfangs die
+   vorhandenen Daten (Lernstand, Anwesenheit, Feedback).
+5. Schülerseite bei `ON`: Kurs und Bewertungen (heutiger Lernverlauf) unter `/dashboard/kurse/[courseId]`.
 6. Testdaten im Seed, Abschnitt in `docs/projekt-notizen.md`, Spalte I der Tabelle aktualisieren.
 
 ## 9. Testen
