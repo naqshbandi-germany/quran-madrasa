@@ -409,9 +409,19 @@ beendet den Zugang.
 
 ### 6.4 Benachrichtigungen und Mails
 
-- Optional „Teilnehmer über neue Inhalte informieren“ beim Speichern: eine gesammelte Mail
-  (höchstens einmal am Tag, über den vorhandenen Erinnerungs-Cron), beginnt mit „Salam alaykum
-  {{name}},“, abbestellbar als neue Art in `src/lib/email-optout-types.ts`.
+- **Die Schüler stellen selbst ein, welche Benachrichtigungen sie bekommen** (Entscheidung E9),
+  in den vorhandenen E-Mail-Einstellungen (`EmailSettings`, pro E-Mail-Adresse, auch ohne Konto über
+  den persönlichen Link `/email-einstellungen/<token>`). Neue Arten in
+  `src/lib/email-optout-types.ts`, je mit der Wahl **sofort / einmal am Tag gesammelt / keine**:
+  - Neue Inhalte und Materialien im Kurs
+  - Neue Aufgabe und nahende Abgabefrist (ab Phase 5)
+  - Rückmeldung oder Bewertung der Lehrkraft (ab Phase 5)
+  Standard für neue Teilnehmer: einmal am Tag gesammelt. Gesammelte Mails über den vorhandenen
+  Erinnerungs-Cron. Jede Mail beginnt mit „Salam alaykum {{name}},“.
+- Die Lehrkraft entscheidet beim Speichern, ob ein Inhalt überhaupt meldet („Teilnehmer
+  informieren“, an), z. B. nicht bei kleinen Korrekturen.
+- Ankündigungen der Lehrkraft kommen wie heute die „Nachrichten der Lehrkraft“ immer
+  (Projekt-Notizen, E-Mail-Einstellungen). Später ggf. auch als Hinweis im Dashboard.
 - Neuer Standardtext in `src/lib/email-defaults.ts`, damit Admins und Lehrkräfte ihn anpassen
   können.
 - Ab Aufgaben (Phase 5): Ereignis „Abgabe eingegangen“ im Feed (`NotificationType`), Frist im
@@ -541,5 +551,5 @@ Phase 1 im Detail (der erste PR):
 | E6 | Format: nur Themen oder auch Wochen? | **Entschieden 16.12.2026: Themen- und Wochenformat von Anfang an; die Lehrkraft wählt beim Einrichten selbst.** Kein soziales Format und kein Einzelaktivitätsformat; zur Kommunikation reichen die Ankündigungen. Stunden pro Abschnitt zuordnen weiter mit Phase 4 |
 | E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | Ja, Begriff „Hörprobe“ (laut Projekt-Notizen) |
 | E8 | Kursabschluss (Tabelle Zeile 12) ist nicht angehakt, Zertifikate (Zeile 41) schon. Braucht es den Kursabschluss? | Ja, Zertifikate setzen ihn voraus; in der Tabelle anhaken |
-| E9 | Benachrichtigung bei neuen Inhalten? | Ja, gesammelt einmal am Tag, abbestellbar |
+| E9 | Benachrichtigung bei neuen Inhalten? | **Entschieden 16.12.2026: Die Schüler stellen in ihren E-Mail-Einstellungen selbst ein, welche Benachrichtigungen sie bekommen** (je sofort, täglich gesammelt oder keine; Standard täglich) |
 | E10 | Wie viele Unterabschnitt-Ebenen? | Eine (wie Moodle) |
