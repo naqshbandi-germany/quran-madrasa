@@ -81,7 +81,8 @@ model CourseContentSettings {
   courseId  String   @id
   course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
   mode      CourseContentMode @default(OFF)
-  // Darstellung: Themen (frei benannte Abschnitte) oder Wochen (Abschnitte mit Datum)
+  // Darstellung: Themen (frei benannte Abschnitte) oder Wochen (Abschnitte mit Datum).
+  // Wählt die Lehrkraft beim Einrichten des Kurses selbst (Entscheidung E6).
   format    CourseFormat @default(TOPICS)
   updatedAt DateTime @updatedAt
 }
@@ -301,6 +302,11 @@ Bei `OFF` bleibt alles wie heute. Für Teilnehmer: `/dashboard/kurse/[courseId]`
 
 ### 5.2 Bearbeiten (Lehrkraft und Admin)
 
+- **Kursformat** (Entscheidung E6): Beim Einrichten wählt die Lehrkraft „Themen“ (Abschnitte frei
+  benannt, z. B. nach Suren oder Tadschwid-Regeln) oder „Wochen“ (ein Abschnitt pro Kalenderwoche ab
+  Kursbeginn, Titel automatisch mit Datum, umbenennbar). Später unter Einstellungen umstellbar, die
+  Inhalte bleiben erhalten. Andere Moodle-Formate (sozial, Einzelaktivität) gibt es nicht; zur
+  Kommunikation mit den Schülern dienen die Ankündigungen.
 - Bearbeitungsmodus oben rechts einschalten. Erst dann erscheinen die Menüs ⋮, „+ Aktivität oder
   Material hinzufügen“ und „+ Abschnitt hinzufügen“.
 - Abschnitte anlegen, umbenennen, verbergen, ab Datum freigeben, verschieben (Menüpunkte „Nach
@@ -489,7 +495,7 @@ Jede Phase ist ein oder mehrere PRs, jeweils hinter dem Schalter, jeweils mit Te
 | Phase | Inhalt | Tabelle (Zeilen) |
 | --- | --- | --- |
 | 0 | Vorbereitung: #119 und #120 mergen, Prioritäten setzen, offene Entscheidungen klären | – |
-| 1 | Grundgerüst: Schalter, Kursnavigation und Kursseite wie in Moodle (Kursindex, Bearbeitungsmodus, Aktivitätsauswahl), Abschnitte (auch Unterabschnitte), Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben | 8, 9, 15, 16, 19, 20 |
+| 1 | Grundgerüst: Schalter, Kursnavigation und Kursseite wie in Moodle (Kursindex, Bearbeitungsmodus, Aktivitätsauswahl), Kursformat Themen oder Wochen (Auswahl durch die Lehrkraft), Abschnitte (auch Unterabschnitte), Textseite, Text- und Medienfeld, Link; verbergen, ab Datum freigeben | 8, 9, 15, 16, 19, 20 |
 | 2 | Dateien und Medien: Datei, Ordner, Audio/Video-Player, YouTube mit Zwei-Klick, geschützter Abruf, Mediathek-Verknüpfung, Texteditor, Arabisch/RTL | 17, 18, 23, 72, 73, 75, 77 |
 | 3 | Aktivitätsabschluss: Häkchen manuell und „angesehen“, Fortschrittsbalken, Übersicht für Lehrkraft und Eltern | 11, 68 |
 | 4 | Baustein Live-Unterricht: Termine, Beitreten, Notizen der Stunden, Feedback-Link, optional Stunden pro Abschnitt (Wochenformat) | 7 |
@@ -532,7 +538,7 @@ Phase 1 im Detail (der erste PR):
 | E3 | Texteditor: Markdown mit Werkzeugleiste oder WYSIWYG? | **Entschieden 16.12.2026: WYSIWYG (z. B. Tiptap)**, so einfach wie möglich für Lehrkräfte |
 | E4 | Dateien im Kurs: Verweis auf die Mediathek der Lehrkraft oder eigene Kopie pro Kurs? | **Entschieden 16.12.2026: Dateien gehören dem Kurs** (Lehrkraft kann wechseln). Doppelte Dateien werden zentral erkannt und nur einmal gespeichert |
 | E5 | Automatische Tests einführen? | Ja, klein anfangen mit den Zugriffsregeln |
-| E6 | Format: nur Themen oder auch Wochen? | Themen in Phase 1, Wochen mit Phase 4 (Stunden pro Abschnitt) |
+| E6 | Format: nur Themen oder auch Wochen? | **Entschieden 16.12.2026: Themen- und Wochenformat von Anfang an; die Lehrkraft wählt beim Einrichten selbst.** Kein soziales Format und kein Einzelaktivitätsformat; zur Kommunikation reichen die Ankündigungen. Stunden pro Abschnitt zuordnen weiter mit Phase 4 |
 | E7 | Sind „Hörproben“ und „Leseproben“ dasselbe? | Ja, Begriff „Hörprobe“ (laut Projekt-Notizen) |
 | E8 | Kursabschluss (Tabelle Zeile 12) ist nicht angehakt, Zertifikate (Zeile 41) schon. Braucht es den Kursabschluss? | Ja, Zertifikate setzen ihn voraus; in der Tabelle anhaken |
 | E9 | Benachrichtigung bei neuen Inhalten? | Ja, gesammelt einmal am Tag, abbestellbar |
