@@ -50,7 +50,7 @@ Für jeden wartenden Pull Request kurz zeigen: was sich ändert (in normaler Spr
 
 - Übernehmen nie von sich aus, nur auf Wunsch des Nutzers und nur die genannten Pull Requests, mit verfügbarem Werkzeug (`gh pr merge <nummer> --merge` oder GitHub-Konnektor); danach kurz bestätigen.
 - Ist der Nutzer laut CLAUDE.md die verantwortliche Person: direkt übernehmen, ohne weitere Rückfrage.
-- Ist er es nicht: vorher ausdrücklich nachfragen – „Du bist nicht die verantwortliche Person (<Name>). Soll ich #<nummer> trotzdem nach `main` übernehmen?“ – und erst nach klarem Ja übernehmen.
+- Ist er es nicht: nicht übernehmen, sondern auf die verantwortliche Person verweisen (Pull Request zur Freigabe vorlegen). Wer gerade arbeitet, zeigt bei Bedarf `gh api user`.
 - Ohne Werkzeug: den Link zum Pull Request nennen; auf GitHub „Merge pull request“ tippen.
 - Rückfragen als Kommentar am Pull Request vorschlagen.
 
