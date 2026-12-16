@@ -344,7 +344,16 @@ Bei `OFF` bleibt alles wie heute. Für Teilnehmer: `/dashboard/kurse/[courseId]`
   Datei hast du schon als „…“, trotzdem hinzufügen?“). Gleiche Dateien anderer Lehrkräfte werden
   still zusammengelegt, ohne Hinweis (niemand erfährt, was andere hochgeladen haben).
 - Der gespeicherte Inhalt wird erst gelöscht, wenn kein Mediathek- und kein Kurseintrag mehr darauf
-  verweist (Aufräumen im selben Schritt wie das Löschen).
+  verweist. **Eine Datei, die noch irgendwo gebraucht wird, darf nie gelöscht werden.** Absicherung
+  in drei Stufen:
+  1. Datenbank: `onDelete: Restrict` von Mediathek- und Kurseinträgen auf `StoredFile`. Die
+     Datenbank verweigert das Löschen, solange ein Verweis besteht, auch bei Fehlern im Code.
+  2. Löschen nur in einer Transaktion: Eintrag entfernen, Verweise neu zählen, `StoredFile` nur bei
+     null Verweisen löschen. Gleichzeitiges Hochladen derselben Datei wird dabei berücksichtigt.
+  3. Der Inhalt im Blob-Speicher wird erst danach und mit Verzögerung entfernt (Papierkorb, z. B.
+     30 Tage); ein Aufräumlauf prüft vor dem endgültigen Löschen noch einmal, dass kein Verweis
+     existiert.
+  Dazu automatische Tests für genau diese Fälle (Entscheidung E5).
 - Die Mail „Nachricht an Teilnehmer“ bekommt die Option „Dateien auch im Kurs ablegen“.
 
 ### 5.5 Wer sieht was
