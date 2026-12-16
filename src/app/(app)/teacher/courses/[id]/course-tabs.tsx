@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 // Reiter der Kursverwaltung. "Teilnehmer" ist die Startseite des Kurses; Stunden-Auswertung und
 // Leseproben gehoeren zum Reiter "Sitzungen".
-export function CourseTabs({ courseId, counts }: { courseId: string; counts: { participants: number; unheard: number } }) {
+export function CourseTabs({ courseId, counts }: { courseId: string; counts: { participants: number; unheard: number; newFeedback: number } }) {
   const pathname = usePathname();
   const base = `/teacher/courses/${courseId}`;
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : "";
@@ -14,8 +14,14 @@ export function CourseTabs({ courseId, counts }: { courseId: string; counts: { p
     { label: `Teilnehmer (${counts.participants})`, href: base, active: rest === "" },
     {
       label: "Sitzungen",
-      // Neue, noch nicht gehoerte Leseproben
-      badge: counts.unheard > 0 ? `${counts.unheard} neu` : undefined,
+      // Neue, noch nicht gehoerte Leseproben und noch nicht angesehenes Feedback
+      badge: counts.unheard + counts.newFeedback > 0 ? `${counts.unheard + counts.newFeedback} neu` : undefined,
+      badgeTitle: [
+        counts.unheard > 0 ? `${counts.unheard} neue Leseproben` : "",
+        counts.newFeedback > 0 ? `${counts.newFeedback} neue Feedbacks` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
       href: `${base}/sitzungen`,
       active: rest.startsWith("/sitzungen") || rest.startsWith("/leseproben"),
     },
@@ -40,7 +46,7 @@ export function CourseTabs({ courseId, counts }: { courseId: string; counts: { p
               {tab.label}
               {"badge" in tab && tab.badge && (
                 <span
-                  title="neue Leseproben"
+                  title={tab.badgeTitle}
                   className="ml-1.5 bg-azure-800 px-1.5 py-0.5 text-xs font-semibold text-white"
                 >
                   {tab.badge}

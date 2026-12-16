@@ -1,0 +1,33 @@
+# Meldet der freigebenden Person, wenn jemand ohne Pull Request direkt nach main schreibt.
+name: Warnung bei Änderung ohne Freigabe
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  FREIGEBER: ibi99
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kam die Änderung über einen Pull Request?
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          WER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          PRS="$(gh api "repos/$REPO/commits/$SHA/pulls" --jq 'length')"
+          if [ "$PRS" = "0" ] && [ "$WER" != "$FREIGEBER" ]; then
+            gh issue create --repo "$REPO" \
+              --title "Änderung ohne Freigabe in main" \
+              --body "$(printf '@%s: %s hat direkt nach main geschrieben, ohne Pull Request (Commit %s). Bitte prüfen.' "$FREIGEBER" "$WER" "$SHA")" \
+              --assignee "$FREIGEBER" || true
+          fi

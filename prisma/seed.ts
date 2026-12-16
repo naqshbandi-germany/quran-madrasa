@@ -93,7 +93,13 @@ const FLYER_COURSES = [
 ];
 
 // Nur fuer die lokale Entwicklung: legt Beispielkonten an und darf keine entfernte Datenbank treffen.
+// Einzige Ausnahme ist die Test-Datenbank der Vorschauen ueber `npm run seed:vorschau`
+// (scripts/seed-vorschau.mjs), die DATABASE_URL ausdruecklich auf TEST_DATABASE_URL setzt.
 function assertLocalDatabase() {
+  if (process.env.SEED_VORSCHAU === "1" && process.env.DATABASE_URL === process.env.TEST_DATABASE_URL) {
+    console.log("Seed auf der Test-Datenbank der Vorschauen.");
+    return;
+  }
   const host = new URL(process.env.DATABASE_URL ?? "postgresql://unbekannt").hostname;
   if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
     throw new Error("Der Seed ist nur für eine lokale Datenbank gedacht (DATABASE_URL zeigt nicht auf localhost).");
