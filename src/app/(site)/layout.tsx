@@ -22,6 +22,9 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
       <footer className="border-t border-brand-200 py-6 text-center text-sm text-brand-700">
         <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+          <Link href="/foerdern" className="underline underline-offset-2 hover:text-brand-600">
+            Fördermitglied werden
+          </Link>
           <Link href="/kontakt" className="underline underline-offset-2 hover:text-brand-600">
             Kontakt
           </Link>

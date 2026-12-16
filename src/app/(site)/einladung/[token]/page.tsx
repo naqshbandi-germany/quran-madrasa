@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/auth";
+import { formatPrice } from "@/lib/course-labels";
 import { enrollPathForInvitation, findValidInvitation, invitationPath, shortenEmail } from "@/lib/invitations";
 import { normalizeEmail } from "@/lib/invitees";
 import { callName } from "@/lib/names";
@@ -88,7 +89,9 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
         <strong className="text-brand-900">{invitation.course.title}</strong> ein.{" "}
         {invitation.freeEnrollment
           ? "Die Teilnahme ist für dich kostenlos."
-          : "Die Anmeldung und Bezahlung erledigst du im nächsten Schritt."}
+          : invitation.fundGrant
+            ? `Für dich gilt ein vergünstigter Beitrag von ${formatPrice(invitation.fundGrant.ownShareCents, invitation.course.currency)} im Monat. Die Anmeldung und Bezahlung erledigst du im nächsten Schritt.`
+            : "Die Anmeldung und Bezahlung erledigst du im nächsten Schritt."}
       </p>
       <p className="text-brand-900/85">
         Melde dich an oder lege ein Konto an. Danach geht es direkt weiter zur Anmeldung für den

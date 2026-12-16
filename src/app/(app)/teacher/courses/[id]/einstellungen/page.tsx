@@ -97,6 +97,7 @@ export default async function CourseSettingsPage({
           </div>
           <ActionForm action={updateCourseSettings} className="grid gap-4 text-sm sm:grid-cols-2">
             <input type="hidden" name="courseId" value={course.id} />
+            <input type="hidden" name="from" value="einstellungen" />
             <label className="font-medium text-brand-700">
               Preis pro Monat in € (0 = kostenlos)
               <input name="price" inputMode="decimal" defaultValue={euro(course.priceCents)} className={INPUT} />
@@ -131,6 +132,18 @@ export default async function CourseSettingsPage({
                 Neue Stunden entstehen im Zoom-Konto der gewählten Lehrkraft. Schon angelegte Zoom-Meetings bleiben im Konto der bisherigen Lehrkraft.
               </span>
             </label>
+            <div className="space-y-1 sm:col-span-2">
+              <input type="hidden" name="familyPricingField" value="1" />
+              <label className="flex items-center gap-2 font-medium text-brand-700">
+                <input type="checkbox" name="familyPricing" defaultChecked={course.familyPricing} />
+                Quran-Kinderkurs mit Familienpreis
+              </label>
+              <p className="pl-6 text-xs text-brand-600">
+                Alle Quran-Kinderkurse mit Familienpreis nutzen dieselbe Stripe-Preis-ID: einen gestaffelten Monatspreis
+                (1. Platz 20 €, 2. Platz 15 €, 3. Platz 10 €, ab dem 4. Platz 0 €, also 20 / 35 / 45 €). Eine Familie bekommt dafür ein
+                gemeinsames Abo über alle diese Kurse. „Preis pro Monat“ ist dann der Preis für den ersten Platz.
+              </p>
+            </div>
             <label className="flex items-center gap-2 font-medium text-brand-700 sm:col-span-2">
               <input type="checkbox" name="isHidden" defaultChecked={course.isHidden} />
               Versteckt (nur über geheimen Link erreichbar)
