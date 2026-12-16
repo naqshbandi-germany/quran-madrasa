@@ -352,6 +352,37 @@ npm run dev
 
 App läuft auf http://localhost:3000.
 
+## Vorschau ohne Vercel: GitHub Codespaces
+
+Ein Codespace ist ein Rechner in der Cloud, der im Browser läuft. Damit lässt sich jeder Branch
+(z. B. ein offener Pull Request) ansehen und durchklicken, ohne etwas zu installieren und ohne
+Zugang zu Vercel. Die Einrichtung liegt in `.devcontainer/`.
+
+1. Auf GitHub im Repo oben links den **Branch** wählen.
+2. **Code** → Reiter **Codespaces** → **Create codespace on …**.
+3. Beim ersten Mal dauert es einige Minuten: Pakete installieren, Datenbank anlegen, Testdaten
+   einspielen. Danach startet die App von selbst, und die Seite öffnet sich in einem neuen Tab
+   (sonst unten im Reiter *Ports* bei „Madrasa“ auf das Globus-Symbol klicken).
+4. Im Terminal stehen die Test-Zugänge für Admin und Lehrer. Die Beispielkurse sind als Entwurf
+   angelegt und lassen sich im Admin-Bereich veröffentlichen.
+
+Was im Codespace anders ist:
+
+- **Eigene, leere Datenbank** nur für diesen Codespace; die echte Datenbank wird nie berührt.
+- **Keine Mails:** Sie erscheinen im Terminal (dort stehen auch Links für „Passwort vergessen“
+  und Einladungen).
+- **Keine Zahlung:** Teilnehmer über „Schüler einladen“ kostenlos einschreiben.
+- **Klassenraum:** Jitsi statt Zoom.
+- Die Werte stehen in der automatisch erzeugten `.env` (nicht im Repo). Wer Stripe im Testmodus
+  ausprobieren will, trägt dort `STRIPE_SECRET_KEY` (**geheim**) und
+  `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (öffentlich) mit Test-Schlüsseln ein.
+
+Neuer Stand eines Branches: im Terminal `git pull`, dann `npx prisma migrate deploy` (falls neue
+Migrationen dazugekommen sind) und die App mit Strg+C stoppen und `npm run dev` neu starten.
+
+Den Codespace danach unter github.com/codespaces **stoppen** (oder löschen), damit das kostenlose
+Kontingent nicht aufgebraucht wird. Gestoppte Codespaces behalten ihre Daten.
+
 ## Team-Workflow (Zusammenarbeit im GitHub-Repo)
 
 - `main` ist immer deploybar. Für jede Aufgabe einen eigenen Branch

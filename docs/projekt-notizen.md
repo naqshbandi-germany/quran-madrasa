@@ -40,6 +40,8 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   die Produktions-DB). Das ist erwartbar. Gelegentliche Build-Fehler durch Google Fonts
   (`cormorant_garamond`) oder kurz nicht erreichbares `db.prisma.io`: einfach neu deployen.
 - Lokal testen: Docker Desktop starten, `docker compose up -d` für Postgres, dann Dev-Server.
+- Ohne Vercel-Zugang: Branch in GitHub Codespaces öffnen (`.devcontainer/`), eigene DB, Testdaten,
+  keine Mails/Zahlung, Jitsi. Anleitung im README unter „Vorschau ohne Vercel“.
 
 ## Konventionen
 

@@ -1,0 +1,20 @@
+{
+  // Entwicklungsumgebung fuer GitHub Codespaces (und "Dev Containers" in VS Code).
+  // Startet die App mit eigener, leerer Datenbank und Testdaten, ohne Stripe, Mails und Zoom.
+  // Anleitung: README, Abschnitt "Vorschau ohne Vercel: GitHub Codespaces".
+  "name": "Quran Madrasa",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/quran-madrasa",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "Madrasa", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "bash .devcontainer/start.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["Prisma.prisma", "dbaeumer.vscode-eslint", "bradlc.vscode-tailwindcss"]
+    }
+  }
+}

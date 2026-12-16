@@ -1,0 +1,23 @@
+# Zwei Container: "app" (Node, hier laeuft der Code) und "db" (Postgres nur fuer diesen Codespace).
+# "app" teilt sich das Netzwerk mit "db", daher ist die Datenbank unter localhost:5432 erreichbar,
+# wie in der lokalen Entwicklung.
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm
+    volumes:
+      - ..:/workspaces/quran-madrasa:cached
+    command: sleep infinity
+    network_mode: service:db
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: quran_madrasa
+    volumes:
+      - codespace_pgdata:/var/lib/postgresql/data
+
+volumes:
+  codespace_pgdata:
