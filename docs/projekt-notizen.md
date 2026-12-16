@@ -33,8 +33,12 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Domain: `https://www.islamunterfreunden.de` (Apex leitet auf `www` weiter). App-URL, Stripe-Webhook
   und cron-job.org müssen die `www`-Adresse nutzen, Webhooks folgen keinen Weiterleitungen.
 - Datenbank: Prisma Postgres über den Vercel-Marktplatz. Eine eigene Test-DB ist nur mit Preview
-  verbunden (Variablen mit Präfix `TEST_`); bei `PREVIEW_OWN_DATABASE=1` nutzen `src/lib/prisma.ts`
-  und das Migrations-Skript diese statt `DATABASE_URL`.
+  verbunden (Variablen mit Präfix `TEST_`); bei `PREVIEW_OWN_DATABASE=1` (nur Preview) nutzen
+  `src/lib/prisma.ts` und das Migrations-Skript diese statt `DATABASE_URL`
+  (`scripts/database-url.mjs`). Testdaten: `npm run seed:vorschau`. Einrichtung im README unter
+  „Vorschau mit eigener Datenbank“.
+- Mails: Ohne `RESEND_API_KEY` schreiben lokal und Vorschauen Mails nur ins Log
+  (`emailSendingDisabled` in `src/lib/resend.ts`); der Schlüssel gehört nur zu Production.
 - Erinnerungen laufen über cron-job.org (POST mit Bearer `CRON_SECRET`), der GitHub-Workflow nur noch manuell.
 - Vorschau-Modus: Ist `SITE_PREVIEW_CODE` gesetzt, zeigen öffentliche Seiten „Bald verfügbar“;
   Freigabe per `?vorschau=<code>`. Testkurs-Link, Login, Dashboard und Admin bleiben erreichbar.
@@ -43,8 +47,8 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   diese Aufrufe still (Verdacht bei doppelten Meetings am 01.12., Prüfung offen).
 - Mail-Versand über Resend. Absender-Variablen ohne Anführungszeichen eintragen; bei ungültigem
   Material-Absender fällt der Code auf `EMAIL_FROM` zurück.
-- Vercel-Vorschauen sind rot, wenn ein PR neue Spalten an `Course` einführt (ISR-Seiten bauen gegen
-  die Produktions-DB). Das ist erwartbar. Gelegentliche Build-Fehler durch Google Fonts
+- Ohne eigene Test-DB sind Vercel-Vorschauen rot, wenn ein PR neue Spalten an `Course` einführt
+  (ISR-Seiten bauen gegen die Produktions-DB). Mit `PREVIEW_OWN_DATABASE=1` entfällt das. Gelegentliche Build-Fehler durch Google Fonts
   (`cormorant_garamond`) oder kurz nicht erreichbares `db.prisma.io`: einfach neu deployen.
 - Lokal testen: Docker Desktop starten, `docker compose up -d` für Postgres, dann Dev-Server.
 

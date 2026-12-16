@@ -15,7 +15,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "seed:vorschau": "node --env-file=.env scripts/seed-vorschau.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.19.1",
