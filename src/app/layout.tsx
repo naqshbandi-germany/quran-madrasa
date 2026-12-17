@@ -3,6 +3,7 @@ import { Cormorant_Garamond, EB_Garamond } from "next/font/google";
 
 import "./globals.css";
 import { AuthProvider } from "./providers";
+import { arabicFont } from "@/lib/fonts";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 
 const display = Cormorant_Garamond({
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
 // (site)/layout.tsx und (app)/layout.tsx festgelegt.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de" className={`${display.variable} ${quote.variable}`}>
+    <html lang="de" className={`${display.variable} ${quote.variable} ${arabicFont.variable}`}>
       <body>
         <AuthProvider>{children}</AuthProvider>
       </body>

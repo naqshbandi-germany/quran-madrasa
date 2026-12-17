@@ -109,6 +109,25 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Vor dem Livegang: Live-Test mit eigener Karte (mehrere Szenarien, danach kündigen/erstatten).
   Im Stripe-Kundenportal darf die Menge nicht änderbar sein.
 
+## Kursaufbau (Branch `elias/kursaufbau-phase-1`, noch nicht gemergt)
+
+- Plan: `docs/plan-kursaufbau.md` (Branch `docs/plan-kursaufbau`). Phase 1 = Grundgerüst.
+- Schalter pro Kurs unter Einstellungen › Kursaufbau (nur Admins): **Aus** (wie bisher), **Team**
+  (nur Lehrkraft/Admins sehen die neue Kursseite), **An** (Teilnehmer sehen sie unter
+  `/dashboard/kurse/<id>`, den alten Lernverlauf unter „Bewertungen“).
+- Ab Team: Kursnavigation wie in Moodle (Kurs, Einstellungen, Teilnehmer, Bewertungen, Berichte,
+  Mehr › Nachrichten/Termine und Sitzungen). Bearbeitungsmodus per `?bearbeiten=1`.
+- Format Themen oder Wochen (Lehrkraft wählt, umstellbar). „Allgemein“ steht immer oben und ist
+  nicht löschbar. Unterabschnitte nur eine Ebene.
+- Inhalte in Phase 1: Textseite, Text- und Medienfeld, Link. Texteditor Tiptap mit Knopf
+  „Arabisch“ (Absatz von rechts nach links, Schrift Amiri). Gespeichert als JSON, beim Speichern
+  und Anzeigen über eine Positivliste bereinigt (`src/lib/rich-text.ts`), kein HTML.
+- Wer was sieht: `src/lib/course-content-access.ts` (ohne Imports, Tests in `tests/`,
+  `npm test`, läuft in der CI).
+- Wünsche von Elias (17.12.), bewusst nicht in Phase 1: Zoom-Link zur nächsten Stunde immer oben
+  im Kurs (Phase 4, Live-Unterricht), Ankündigungen oben im Kurs, Kalender mit Terminen und
+  Hausaufgaben in der Schüleransicht (mit Phase 4/5 einplanen).
+
 ## Offene Punkte
 
 - Zoom-Scopes prüfen (siehe oben), danach Verschieben einer Sitzung erneut testen.

@@ -28,6 +28,8 @@ export default async function DashboardPage() {
       participant: { select: { id: true, name: true } },
       course: {
         include: {
+          // Kursaufbau: bei Schalter "An" fuehrt der Link zur Kursseite statt zum Lernverlauf
+          contentSettings: { select: { mode: true } },
           sessions: {
             where: { startsAt: { gte: new Date() }, cancelledAt: null },
             orderBy: { startsAt: "asc" },
@@ -135,7 +137,7 @@ export default async function DashboardPage() {
               <h2 className="font-semibold text-azure-800">{course.title}</h2>
               <div className="flex flex-wrap gap-x-4 text-sm font-medium text-brand-700">
                 <Link href={`/dashboard/kurse/${course.id}`} className="underline">
-                  Lernverlauf ansehen
+                  {course.contentSettings?.mode === "ON" ? "Kursseite öffnen" : "Lernverlauf ansehen"}
                 </Link>
                 <Link href={`/dashboard/kurse/${course.id}/leseprobe`} className="underline">
                   Leseprobe aufnehmen

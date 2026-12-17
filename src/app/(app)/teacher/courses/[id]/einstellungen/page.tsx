@@ -6,6 +6,8 @@ import { CopyButton } from "@/components/copy-button";
 import { CourseDetailsForm } from "@/components/course-details-form";
 import { CourseStatusBadge } from "@/components/course-status-badge";
 import { ActionForm } from "@/components/action-form";
+import { ContentSettings } from "@/components/course-content/content-settings";
+import { getContentSettings } from "@/lib/course-content";
 import { SubmitButton } from "@/components/submit-button";
 import { regenerateAccessCode, updateCourseSettings } from "@/lib/admin-actions";
 import { getAppUrl } from "@/lib/app-url";
@@ -45,7 +47,7 @@ export default async function CourseSettingsPage({
   const { id } = await params;
   const { hinweis, fehler } = await searchParams;
   const { course, isAdmin } = await requireManagedCourse(id);
-  const enrolled = await prisma.enrollment.count({ where: { courseId: id } });
+  const [enrolled, content] = await Promise.all([prisma.enrollment.count({ where: { courseId: id } }), getContentSettings(id)]);
   const teachers = isAdmin
     ? await prisma.user.findMany({
         where: { role: { in: ["TEACHER", "ADMIN"] } },
@@ -152,6 +154,8 @@ export default async function CourseSettingsPage({
           )}
         </section>
       )}
+
+      <ContentSettings courseId={course.id} mode={content.mode} format={content.format} isAdmin={isAdmin} />
 
       <section aria-labelledby="status" className={SECTION}>
         <div className="flex flex-wrap items-center gap-3">

@@ -175,6 +175,12 @@ model Course {
   readingSamples ReadingSample[]
   invitations    Invitation[]
   trialLessons   TrialLesson[]
+
+  // Kursaufbau (Abschnitte und Inhalte, siehe docs/plan-kursaufbau.md). Nur Relationen, keine
+  // neuen Spalten an Course.
+  contentSettings CourseContentSettings?
+  sections        CourseSection[]
+  items           CourseItem[]
 }
 
 // Wiederkehrender wöchentlicher Termin eines Kurses (z.B. "Mittwoch 18:00-18:40"),
@@ -259,6 +265,8 @@ model ClassSession {
   evaluations    SessionEvaluation[]
   readingSamples ReadingSample[]
   feedbacks      SessionFeedback[]
+  // Inhalte des Kursaufbaus, die dieser Stunde zugeordnet sind
+  courseItems    CourseItem[]
 }
 
 enum AttendanceStatus {
@@ -720,4 +728,100 @@ model EmailSettings {
   optOuts   String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// --- Kursaufbau (Phase 1, siehe docs/plan-kursaufbau.md) -------------------------------------
+
+// Schalter und Einstellungen des Kursaufbaus pro Kurs (eigene Tabelle statt Spalten an Course).
+// Kein Eintrag = OFF: alle bestehenden Kurse bleiben unveraendert.
+model CourseContentSettings {
+  courseId  String            @id
+  course    Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  mode      CourseContentMode @default(OFF)
+  // Themen (frei benannte Abschnitte) oder Wochen (Abschnitte mit Datum); waehlt die Lehrkraft.
+  format    CourseFormat      @default(TOPICS)
+  updatedAt DateTime          @updatedAt
+}
+
+enum CourseContentMode {
+  OFF // nur alte Ansicht
+  TEAM // Lehrkraft des Kurses und Admins sehen und bearbeiten den Kursaufbau
+  ON // auch Teilnehmer sehen den Kursaufbau
+}
+
+enum CourseFormat {
+  TOPICS
+  WEEKS
+}
+
+model CourseSection {
+  id            String          @id @default(cuid())
+  courseId      String
+  course        Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  // Unterabschnitt: hoechstens eine Ebene tief (wie Moodle)
+  parentId      String?
+  parent        CourseSection?  @relation("Subsections", fields: [parentId], references: [id], onDelete: Cascade)
+  children      CourseSection[] @relation("Subsections")
+  title         String
+  // Kurzer Einleitungstext (Dokument des Editors als JSON)
+  summary       String?
+  position      Int
+  isHidden      Boolean         @default(false)
+  // Gespeichert in UTC, eingegeben in der Zeitzone der Lehrkraft
+  availableFrom DateTime?
+  audience      SectionAudience @default(PARTICIPANTS)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  items CourseItem[]
+
+  @@index([courseId, position])
+}
+
+enum SectionAudience {
+  PARTICIPANTS
+  GUESTS // auch Probestunden-Gaeste, Eingeladene und Wartende (ab Phase 6)
+  PUBLIC // auch auf der oeffentlichen Kursseite (ab Phase 6)
+}
+
+model CourseItem {
+  id            String         @id @default(cuid())
+  // Doppelt zum Abschnitt, damit Zugriffspruefungen eine Abfrage sparen
+  courseId      String
+  course        Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sectionId     String
+  section       CourseSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  type          CourseItemType
+  title         String
+  // Text der Seite bzw. Beschreibung (Dokument des Editors als JSON)
+  body          String?
+  url           String?
+  position      Int
+  isHidden      Boolean        @default(false)
+  availableFrom DateTime?
+  // Optional einer Live-Stunde zugeordnet (ab Phase 4)
+  sessionId     String?
+  session       ClassSession?  @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  completion    CompletionRule @default(NONE)
+  settings      Json           @default("{}")
+  createdById   String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([sectionId, position])
+  @@index([courseId])
+  @@index([sessionId])
+}
+
+enum CourseItemType {
+  PAGE // Textseite
+  TEXT // Text- und Medienfeld direkt auf der Kursseite
+  LINK // externe Webseite
+  // spaetere Phasen: FILE, FOLDER, VIDEO, LIVE, ASSIGNMENT, ...
+}
+
+enum CompletionRule {
+  NONE
+  MANUAL
+  VIEW
 }

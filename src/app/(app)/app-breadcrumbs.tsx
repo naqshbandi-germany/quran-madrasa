@@ -45,7 +45,21 @@ function buildCrumbs(pathname: string, names: Record<string, string>): Crumb[] {
       continue;
     }
     // Reiter der Kursverwaltung stehen als Reiter unter dem Kurstitel, nicht in der Pfadleiste.
-    if (prev && parts[i - 2] === "courses" && ["sitzungen", "nachrichten", "einstellungen"].includes(part)) {
+    if (prev && parts[i - 2] === "courses" && ["sitzungen", "nachrichten", "einstellungen", "teilnehmer", "bewertungen", "berichte"].includes(part)) {
+      continue;
+    }
+    // Kursaufbau: Ordner ohne eigene Seite ueberspringen, Inhalte und Abschnitte allgemein benennen.
+    if (parts[i - 2] === "courses" && (part === "inhalt" || part === "abschnitt")) continue;
+    if (prev === "inhalt" && parts[i - 3] === "courses") {
+      crumbs.push({ label: part === "neu" ? "Hinzufügen" : "Inhalt", href: part === "neu" ? undefined : path });
+      continue;
+    }
+    if (prev === "abschnitt" && parts[i - 3] === "courses") {
+      crumbs.push({ label: "Abschnitt bearbeiten" });
+      continue;
+    }
+    if (part === "bearbeiten" && parts[i - 2] === "inhalt") {
+      crumbs.push({ label: "Bearbeiten" });
       continue;
     }
     // Kurse, Schueler, Mediathek usw. stehen im Menue neben der Uebersicht, nicht darunter.

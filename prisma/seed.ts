@@ -120,6 +120,45 @@ async function ensureAccount(email: string, name: string, role: Role, envKey: st
   return user;
 }
 
+// Kursaufbau (docs/plan-kursaufbau.md): Beispiel-Abschnitte im Kurs "Quran Level 1", Schalter
+// auf "Team". Nur wenn der Kurs noch keine Abschnitte hat, damit lokale Versuche bleiben.
+function doc(...content: object[]) {
+  return JSON.stringify({ type: "doc", content });
+}
+function para(text: string, dir?: "rtl") {
+  return { type: "paragraph", ...(dir ? { attrs: { dir } } : {}), content: [{ type: "text", text }] };
+}
+
+async function seedCourseContent(teacherId: string) {
+  const course = await prisma.course.findUnique({ where: { slug: "quran-level-1" }, select: { id: true } });
+  if (!course) return;
+  if (await prisma.courseSection.count({ where: { courseId: course.id } })) return;
+  await prisma.courseContentSettings.upsert({
+    where: { courseId: course.id },
+    create: { courseId: course.id, mode: "TEAM", format: "TOPICS" },
+    update: {},
+  });
+  const general = await prisma.courseSection.create({
+    data: { courseId: course.id, title: "Allgemein", position: 0, summary: doc(para("Willkommen im Kurs! Hier findest du alles für den Unterricht.")) },
+  });
+  const fatiha = await prisma.courseSection.create({ data: { courseId: course.id, title: "Thema 1: Sure Al-Fatiha", position: 1 } });
+  await prisma.courseItem.createMany({
+    data: [
+      { courseId: course.id, sectionId: general.id, type: "TEXT", title: "Textfeld", position: 1, createdById: teacherId, body: doc(para("Bitte vor jeder Stunde die Hausaufgabe wiederholen.")) },
+      { courseId: course.id, sectionId: general.id, type: "LINK", title: "Quran online lesen", url: "https://quran.com", position: 2, createdById: teacherId },
+      {
+        courseId: course.id,
+        sectionId: fatiha.id,
+        type: "PAGE",
+        title: "Vers 1 mit Übersetzung",
+        position: 1,
+        createdById: teacherId,
+        body: doc(para("بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ", "rtl"), para("Im Namen Allahs, des Allerbarmers, des Barmherzigen.")),
+      },
+    ],
+  });
+}
+
 async function main() {
   assertLocalDatabase();
   await ensureAccount("admin@quran-madrasa.de", "Admin", Role.ADMIN, "SEED_ADMIN_PASSWORD");
@@ -149,6 +188,8 @@ async function main() {
       data: schedule.map((slot) => ({ ...slot, courseId: course.id })),
     });
   }
+
+  await seedCourseContent(teacher.id);
 
   console.log("Seed abgeschlossen.");
 }

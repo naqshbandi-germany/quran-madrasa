@@ -186,3 +186,13 @@ h3 {
   outline-color: theme("colors.red.600") !important;
   border-color: theme("colors.red.600") !important;
 }
+
+/* Texteditor des Kursaufbaus (src/components/rich-text-editor.tsx): Listen, Ueberschriften und
+   Zitate wie in der Anzeige (src/components/rich-text.tsx) */
+.rich-text-editor ul { list-style: disc; padding-inline-start: 1.5rem; }
+.rich-text-editor ol { list-style: decimal; padding-inline-start: 1.5rem; }
+.rich-text-editor h2 { font-size: 1.25rem; font-weight: 600; color: theme("colors.azure.800"); }
+.rich-text-editor h3 { font-size: 1.125rem; font-weight: 600; }
+.rich-text-editor blockquote { border-inline-start: 4px solid #c9a85c; padding-inline-start: 1rem; }
+.rich-text-editor a { text-decoration: underline; text-underline-offset: 2px; }
+.rich-text-editor hr { border-color: rgba(201, 168, 92, 0.5); }

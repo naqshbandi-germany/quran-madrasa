@@ -26,6 +26,8 @@ const config: Config = {
         // Ruhige Antiqua fuer Ueberschriften (siehe layout.tsx), Fliesstext bleibt serifenlos.
         display: ["var(--font-display)", "Georgia", "serif"],
         quote: ["var(--font-quote)", "Georgia", "serif"],
+        // Arabisch im Kursaufbau (src/lib/fonts.ts)
+        arabic: ["var(--font-arabic)", "serif"],
       },
       // Farben als CSS-Variablen (Werte in globals.css): Die Website nutzt die Standardwerte,
       // der Verwaltungsbereich (Lehrer/Admin) setzt unter .app-shell eigene, sachliche Toene

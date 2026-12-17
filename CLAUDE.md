@@ -36,7 +36,9 @@ Prüfer ein (bei Zwischenständen als Draft).
 - Das Repo ist öffentlich: keine Passwörter, Tokens oder Zugangsdaten ins Repo oder in Chats –
   nur als GitHub-Secrets bzw. Vercel-Variablen.
 
-## Stand und offene Punkte (13.12.2026)
+## Stand und offene Punkte (17.12.2026)
 
 - Team-Einrichtung angelegt (Branch `einrichtung/team`). Fachlicher Stand und offene Punkte:
   siehe `docs/projekt-notizen.md`.
+- Kursaufbau Phase 1 lokal fertig auf Branch `elias/kursaufbau-phase-1` (noch nicht gepusht).
+  Plan: `docs/plan-kursaufbau.md` (Branch `docs/plan-kursaufbau`).
