@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { GridIcon, LibraryIcon, MailIcon, XIcon } from "@/components/icons";
+import { useStoredToggle } from "@/components/use-stored-toggle";
 import { AppSignOutButton } from "./app-sign-out-button";
 
 export type NavIcon = "grid" | "book" | "users" | "template" | "library" | "mail" | "bell" | "student" | "calendar";
@@ -114,6 +115,8 @@ export function AppNav({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // Feste Seitenleiste ab lg einklappbar (Zustand bleibt im Browser gespeichert)
+  const [collapsed, toggleCollapsed] = useStoredToggle("menue-eingeklappt");
   const current = activeHref(pathname, groups);
 
   // Von Hand auf- oder zugeklappte Oberpunkte; sonst offen, wenn man in einem Unterpunkt ist.
@@ -151,7 +154,19 @@ export function AppNav({
 
   const panel = (
     <div className="flex h-full flex-col">
-      <div className="hidden px-6 py-6 lg:block">{brand}</div>
+      <div className="hidden items-start justify-between gap-2 py-6 pl-6 pr-3 lg:flex">
+        {brand}
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-expanded
+          aria-label="Menü einklappen"
+          title="Menü einklappen"
+          className="rounded-md p-2 text-lg leading-none text-slate-300 hover:bg-white/10 hover:text-white"
+        >
+          «
+        </button>
+      </div>
 
       <nav aria-label="Verwaltung" className="flex-1 overflow-y-auto px-3 py-4 [color-scheme:dark] lg:py-2">
         {groups.map((group) => (
@@ -303,7 +318,22 @@ export function AppNav({
       )}
 
       {/* Feste Seitenleiste ab lg */}
-      <aside className="sticky top-0 hidden h-screen w-72 shrink-0 bg-[#0d2240] lg:block">{panel}</aside>
+      {collapsed ? (
+        <aside className="sticky top-0 hidden h-screen w-14 shrink-0 flex-col items-center bg-[#0d2240] py-6 lg:flex">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={false}
+            aria-label="Menü ausklappen"
+            title="Menü ausklappen"
+            className="rounded-md p-2 text-lg leading-none text-slate-300 hover:bg-white/10 hover:text-white"
+          >
+            »
+          </button>
+        </aside>
+      ) : (
+        <aside className="sticky top-0 hidden h-screen w-72 shrink-0 bg-[#0d2240] lg:block">{panel}</aside>
+      )}
     </>
   );
 }

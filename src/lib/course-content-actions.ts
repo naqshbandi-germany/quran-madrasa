@@ -9,6 +9,8 @@ import { auth } from "@/auth";
 import type { ActionResult } from "@/lib/account-actions";
 import { safeUrl } from "@/lib/course-content-access";
 import { defaultSectionTitle, ensureGeneralSection, GENERAL_TITLE } from "@/lib/course-content";
+import { countFileInputs, deleteCourseFile as removeCourseFile, readFileInputs, resolveCourseFiles, setItemFiles } from "@/lib/course-files";
+import { parseVideoUrl } from "@/lib/course-media";
 import { prisma } from "@/lib/prisma";
 import { richTextForStorage } from "@/lib/rich-text";
 import { parseZonedDateTime } from "@/lib/schedule-time";
@@ -217,7 +219,15 @@ export async function deleteSection(formData: FormData) {
 
 // --- Inhalte -------------------------------------------------------------------------------
 
-const PHASE_1_TYPES = [CourseItemType.PAGE, CourseItemType.TEXT, CourseItemType.LINK] as const;
+const ITEM_TYPES = [
+  CourseItemType.PAGE,
+  CourseItemType.TEXT,
+  CourseItemType.LINK,
+  CourseItemType.FILE,
+  CourseItemType.FOLDER,
+  CourseItemType.VIDEO,
+] as const;
+const HAS_FILES: CourseItemType[] = [CourseItemType.FILE, CourseItemType.FOLDER];
 
 async function itemOfCourse(courseId: string, itemId: string) {
   const item = await prisma.courseItem.findFirst({ where: { id: itemId, courseId } });
@@ -241,7 +251,8 @@ async function parseItem(formData: FormData, type: CourseItemType, courseId: str
   let title = text(formData, "title").trim().replace(/\s+/g, " ");
   // Ein Textfeld steht direkt auf der Kursseite; sein Titel dient nur der Verwaltung.
   if (type === "TEXT" && !title) title = "Textfeld";
-  if (!title) errors.title = "Bitte gib einen Titel an.";
+  // Datei ohne Titel: spaeter der Titel der Datei (siehe applyFiles)
+  if (!title && type !== "FILE") errors.title = "Bitte gib einen Titel an.";
   else if (title.length > 200) errors.title = "Der Titel ist zu lang.";
   if (type === "TEXT" && !body) errors.body = "Bitte schreib einen Text.";
   if (type === "PAGE" && !body) errors.body = "Die Textseite braucht einen Inhalt.";
@@ -250,6 +261,17 @@ async function parseItem(formData: FormData, type: CourseItemType, courseId: str
     const raw = text(formData, "url").trim();
     url = safeUrl(raw && !/^[a-z]+:/i.test(raw) ? `https://${raw}` : raw);
     if (!url) errors.url = "Bitte gib eine Adresse mit https:// an.";
+  }
+  if (type === "VIDEO") {
+    const video = parseVideoUrl(text(formData, "url"));
+    if (!video) errors.url = "Bitte gib einen Link zu einem Video auf YouTube oder Vimeo an.";
+    // Originaladresse behalten (z. B. Startzeit ?t=30); eingebettet wird nur ueber parseVideoUrl
+    else url = text(formData, "url").trim().slice(0, 500);
+  }
+  if (HAS_FILES.includes(type)) {
+    const count = countFileInputs(readFileInputs(formData));
+    if (type === "FILE" && count !== 1) errors.files = count === 0 ? "Bitte wähle eine Datei oder lade eine hoch." : "Bitte genau eine Datei wählen (für mehrere: Verzeichnis).";
+    if (type === "FOLDER" && count === 0) errors.files = "Bitte wähle mindestens eine Datei oder lade welche hoch.";
   }
   const from = await parseAvailableFrom(text(formData, "availableFrom"), userId);
   if (!from.ok) errors.availableFrom = "Bitte Datum und Uhrzeit vollständig angeben.";
@@ -264,15 +286,31 @@ async function parseItem(formData: FormData, type: CourseItemType, courseId: str
   };
 }
 
+// Dateien eines Inhalts verarbeiten (nach allen anderen Pruefungen, damit nichts umsonst
+// hochgeladen wird). Ein leerer Titel einer Datei wird zum Titel der Datei.
+async function applyFiles(itemId: string, type: CourseItemType, courseId: string, user: { id: string; isAdmin: boolean }, formData: FormData) {
+  if (!HAS_FILES.includes(type)) return null;
+  const resolved = await resolveCourseFiles(courseId, user, readFileInputs(formData));
+  if ("error" in resolved) return resolved.error;
+  await setItemFiles(itemId, resolved.ids);
+  if (type === "FILE" && !text(formData, "title").trim()) {
+    const file = await prisma.courseFile.findUnique({ where: { id: resolved.ids[0] }, select: { title: true } });
+    if (file) await prisma.courseItem.update({ where: { id: itemId }, data: { title: file.title } });
+  }
+  return null;
+}
+
 export async function createItem(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const { course, session } = await requireCourseEditor(text(formData, "courseId"));
-  const type = z.enum(PHASE_1_TYPES).parse(text(formData, "type"));
+  const { isAdmin } = await requireCourseEditor(course.id);
+  const type = z.enum(ITEM_TYPES).parse(text(formData, "type"));
   const parsed = await parseItem(formData, type, course.id, session.user.id);
   if (!parsed.ok) return parsed.result;
   const last = await prisma.courseItem.findFirst({ where: { sectionId: parsed.data.sectionId }, orderBy: { position: "desc" }, select: { position: true } });
-  await prisma.courseItem.create({
+  const created = await prisma.courseItem.create({
     data: {
       ...parsed.data,
+      title: parsed.data.title || "Datei",
       courseId: course.id,
       type,
       position: (last?.position ?? 0) + 1,
@@ -281,13 +319,19 @@ export async function createItem(_prev: ActionResult, formData: FormData): Promi
       createdById: session.user.id,
     },
   });
+  const fileError = await applyFiles(created.id, type, course.id, { id: session.user.id, isAdmin }, formData);
+  if (fileError) {
+    // Inhalt ohne gueltige Dateien nicht stehen lassen (hochgeladene Dateien bleiben Kursdateien)
+    await prisma.courseItem.delete({ where: { id: created.id } });
+    return { ok: false, message: fileError, errors: { files: fileError } };
+  }
   revalidateContent(course.id);
   // Kein redirect() hier: Das Formular (ActionForm) leitet nach Erfolg selbst zur Kursseite.
   return { ok: true, message: "Angelegt." };
 }
 
 export async function updateItem(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  const { course, session } = await requireCourseEditor(text(formData, "courseId"));
+  const { course, session, isAdmin } = await requireCourseEditor(text(formData, "courseId"));
   const item = await itemOfCourse(course.id, text(formData, "itemId"));
   const parsed = await parseItem(formData, item.type, course.id, session.user.id);
   if (!parsed.ok) return parsed.result;
@@ -297,7 +341,13 @@ export async function updateItem(_prev: ActionResult, formData: FormData): Promi
     const last = await prisma.courseItem.findFirst({ where: { sectionId: parsed.data.sectionId }, orderBy: { position: "desc" }, select: { position: true } });
     position = (last?.position ?? 0) + 1;
   }
-  await prisma.courseItem.update({ where: { id: item.id }, data: { ...parsed.data, position } });
+  const fileError = await applyFiles(item.id, item.type, course.id, { id: session.user.id, isAdmin }, formData);
+  if (fileError) return { ok: false, message: fileError, errors: { files: fileError } };
+  await prisma.courseItem.update({
+    where: { id: item.id },
+    // leerer Titel einer Datei: den eben gesetzten Dateititel behalten
+    data: { ...parsed.data, ...(parsed.data.title ? {} : { title: undefined }), position },
+  });
   revalidateContent(course.id);
   return { ok: true, message: "Gespeichert." };
 }
@@ -332,4 +382,14 @@ export async function deleteItem(formData: FormData) {
   await prisma.courseItem.delete({ where: { id: item.id } });
   revalidateContent(course.id);
   backToCourse(course.id, `abschnitt-${item.sectionId}`);
+}
+
+// --- Kursdateien -------------------------------------------------------------------------
+
+export async function deleteCourseFile(formData: FormData) {
+  const { course } = await requireCourseEditor(text(formData, "courseId"));
+  const result = await removeCourseFile(course.id, text(formData, "courseFileId"));
+  revalidateContent(course.id);
+  const target = `${base(course.id)}/dateien`;
+  redirect("error" in result ? `${target}?fehler=${encodeURIComponent(result.error)}` : `${target}?hinweis=${encodeURIComponent("Datei gelöscht.")}`);
 }

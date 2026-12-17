@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { showsContent } from "@/lib/course-content-access";
 import { createItem } from "@/lib/course-content-actions";
 import { getContentSettings, ITEM_TYPE_LABELS, sectionOptions } from "@/lib/course-content";
+import { blobUploadConfig, fileChoices } from "@/lib/course-files";
 import { requireManagedCourse } from "@/lib/course-manage";
 
 export const dynamic = "force-dynamic";
@@ -18,15 +19,16 @@ export const dynamic = "force-dynamic";
 const MATERIAL = [
   { type: "PAGE", text: "Eine Seite mit formatiertem Text, z. B. eine Erklärung oder Übersetzung." },
   { type: "TEXT", text: "Text, der direkt auf der Kursseite steht, z. B. ein Hinweis oder eine Überschrift." },
-  { type: "LINK", text: "Verweis auf eine Webseite, z. B. eine Quran-App oder ein Video." },
+  { type: "LINK", text: "Verweis auf eine Webseite, z. B. eine Quran-App." },
+  { type: "FILE", text: "PDF, Bild, Audio, Video oder Dokument; mit Vorschau bzw. Player." },
+  { type: "FOLDER", text: "Mehrere Dateien zusammen, z. B. alle Arbeitsblätter einer Sure." },
+  { type: "VIDEO", text: "Video von YouTube oder Vimeo, lädt erst nach Klick." },
 ] as const;
 
 const LATER = [
   { label: "Aufgabe", phase: 4, text: "Schüler laden eine Aufnahme oder Datei hoch." },
   { label: "Hörprobe", phase: 4, text: "Schüler nehmen eine Rezitation auf." },
   { label: "Test", phase: 5, text: "Fragen mit automatischer Auswertung." },
-  { label: "Datei", phase: 2, text: "PDF, Bild oder Audio aus der Mediathek." },
-  { label: "Verzeichnis", phase: 2, text: "Mehrere Dateien in einem Ordner." },
 ] as const;
 
 const TABS = [
@@ -43,7 +45,7 @@ export default async function NewItemPage({
   searchParams: Promise<{ abschnitt?: string; typ?: string; reiter?: string }>;
 }) {
   const { id } = await params;
-  const { course } = await requireManagedCourse(id);
+  const { course, session } = await requireManagedCourse(id);
   if (!showsContent((await getContentSettings(id)).mode, "staff")) notFound();
   const sp = await searchParams;
   const sections = await sectionOptions(id);
@@ -58,10 +60,21 @@ export default async function NewItemPage({
     return (
       <div className="max-w-4xl space-y-6">
         <PageHeader title={`${ITEM_TYPE_LABELS[type]} hinzufügen`} description={`Im Abschnitt „${sectionLabel}“.`} />
-        <ContentForm action={createItem} successHref={`${base}?bearbeiten=1#abschnitt-${sectionId}`} className="space-y-5">
+        <ContentForm
+          action={createItem}
+          successHref={`${base}?bearbeiten=1#abschnitt-${sectionId}`}
+          className="space-y-5"
+          blob={blobUploadConfig(session.user.id)}
+        >
           <input type="hidden" name="courseId" value={course.id} />
           <input type="hidden" name="type" value={type} />
-          <ItemFields type={type} sections={sections} values={{ sectionId }} submitLabel="Speichern und zur Kursseite" />
+          <ItemFields
+            type={type}
+            sections={sections}
+            values={{ sectionId }}
+            submitLabel="Speichern und zur Kursseite"
+            files={type === "FILE" || type === "FOLDER" ? await fileChoices(id, session.user.id) : undefined}
+          />
         </ContentForm>
         <Link href={here} className="text-sm text-azure-800 underline">
           Anderen Typ wählen

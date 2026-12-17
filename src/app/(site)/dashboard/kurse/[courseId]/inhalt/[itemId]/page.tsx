@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
-import { RichText } from "@/components/rich-text";
+import { ItemDetail } from "@/components/course-content/item-detail";
 import { showsContent } from "@/lib/course-content-access";
 import { loadVisibleItem, participantCourseAccess } from "@/lib/course-content";
 
@@ -32,18 +32,7 @@ export default async function StudentItemPage({ params }: { params: Promise<{ co
       <h1 className="text-2xl font-bold text-azure-800" dir="auto">
         {item.title}
       </h1>
-      {item.type === "LINK" && item.url && (
-        <p>
-          <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-azure-800 underline">
-            Webseite öffnen ↗
-          </a>
-        </p>
-      )}
-      {item.body && (
-        <div className="border border-gold-400/40 bg-white p-4 sm:p-6">
-          <RichText value={item.body} />
-        </div>
-      )}
+      <ItemDetail item={item} />
     </article>
   );
 }

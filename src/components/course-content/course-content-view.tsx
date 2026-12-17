@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CourseGrid } from "@/components/course-content/course-grid";
 import { ConfirmButton } from "@/components/confirm-button";
 import { RichText } from "@/components/rich-text";
 import {
@@ -12,6 +13,7 @@ import {
   toggleSectionHidden,
 } from "@/lib/course-content-actions";
 import { ITEM_TYPE_LABELS, type SectionNode } from "@/lib/course-content";
+import { parseVideoUrl } from "@/lib/course-media";
 import { formatZonedDateTime } from "@/lib/schedule-time";
 
 // Kursseite im neuen Kursaufbau, angeordnet wie in Moodle: links der Kursindex, in der Mitte die
@@ -40,6 +42,9 @@ const ICON: Record<CourseItemRow["type"], { short: string; className: string }> 
   PAGE: { short: "Se", className: "bg-azure-700" },
   TEXT: { short: "Tx", className: "bg-azure-700" },
   LINK: { short: "Ln", className: "bg-azure-700" },
+  FILE: { short: "Da", className: "bg-azure-700" },
+  FOLDER: { short: "Vz", className: "bg-azure-700" },
+  VIDEO: { short: "▶", className: "bg-red-700" },
 };
 
 const MENU_BTN = "border border-gold-400/70 bg-white px-2.5 py-1.5 text-sm text-azure-800 hover:bg-brand-50";
@@ -138,11 +143,12 @@ function ItemRow({ props, item, index, count }: { props: CourseContentViewProps;
         {icon.short}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-brand-600">{ITEM_TYPE_LABELS[item.type]}</p>
+        <p className="text-xs text-brand-600">{item.type === "VIDEO" ? "Video" : ITEM_TYPE_LABELS[item.type]}</p>
         <Link href={`${itemBase}/${item.id}`} className="font-semibold text-azure-800 underline underline-offset-2" dir="auto">
           {item.title}
         </Link>
         {item.type === "LINK" && <p className="text-sm text-brand-600">{hostOf(item.url)}</p>}
+        {item.type === "VIDEO" && <p className="text-sm text-brand-600">{parseVideoUrl(item.url ?? "")?.label}</p>}
       </div>
       <Badges entry={item} staff={staff} timeZone={timeZone} now={props.now.getTime()} />
       {menu}
@@ -338,11 +344,27 @@ function CourseIndex({ sections, itemBase }: { sections: SectionNode[]; itemBase
 export function CourseContentView(props: CourseContentViewProps) {
   const { sections, edit, courseId, upcomingSessions, timeZone } = props;
   return (
-    <div className="grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)_14rem]">
-      <aside className="lg:sticky lg:top-24 lg:self-start">
-        <CourseIndex sections={sections} itemBase={props.itemBase} />
-      </aside>
-
+    <CourseGrid
+      index={<CourseIndex sections={sections} itemBase={props.itemBase} />}
+      blocks={
+        <aside className="space-y-3 lg:self-start">
+          <div className="border border-gold-400/40 bg-white p-3 text-sm">
+            <h2 className="font-semibold text-azure-800">Anstehende Termine</h2>
+            {upcomingSessions.length === 0 ? (
+              <p className="mt-1 text-brand-600">Keine Termine geplant.</p>
+            ) : (
+              <ul className="mt-1 space-y-1 text-brand-800">
+                {upcomingSessions.map((s) => (
+                  <li key={s.id}>
+                    {formatZonedDateTime(s.startsAt, timeZone)} · {s.title}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </aside>
+        }
+    >
       <div className="min-w-0 space-y-3">
         {sections.map((section, i) => (
           <SectionBlock key={section.id} props={props} section={section} general={i === 0} index={i} count={sections.length} />
@@ -356,23 +378,6 @@ export function CourseContentView(props: CourseContentViewProps) {
           </form>
         )}
       </div>
-
-      <aside className="space-y-3 lg:self-start">
-        <div className="border border-gold-400/40 bg-white p-3 text-sm">
-          <h2 className="font-semibold text-azure-800">Anstehende Termine</h2>
-          {upcomingSessions.length === 0 ? (
-            <p className="mt-1 text-brand-600">Keine Termine geplant.</p>
-          ) : (
-            <ul className="mt-1 space-y-1 text-brand-800">
-              {upcomingSessions.map((s) => (
-                <li key={s.id}>
-                  {formatZonedDateTime(s.startsAt, timeZone)} · {s.title}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </aside>
-    </div>
+    </CourseGrid>
   );
 }

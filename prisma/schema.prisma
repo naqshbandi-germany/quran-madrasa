@@ -181,6 +181,7 @@ model Course {
   contentSettings CourseContentSettings?
   sections        CourseSection[]
   items           CourseItem[]
+  files           CourseFile[]
 }
 
 // Wiederkehrender wöchentlicher Termin eines Kurses (z.B. "Mittwoch 18:00-18:40"),
@@ -805,6 +806,8 @@ model CourseItem {
   completion    CompletionRule @default(NONE)
   settings      Json           @default("{}")
   createdById   String
+  // Dateien der Inhalte "Datei" und "Ordner" (Phase 2)
+  files         CourseItemFile[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -817,11 +820,69 @@ enum CourseItemType {
   PAGE // Textseite
   TEXT // Text- und Medienfeld direkt auf der Kursseite
   LINK // externe Webseite
-  // spaetere Phasen: FILE, FOLDER, VIDEO, LIVE, ASSIGNMENT, ...
+  FILE // eine Datei (PDF, Bild, Audio, Video, Dokument) mit Vorschau bzw. Player
+  FOLDER // mehrere Dateien
+  VIDEO // YouTube oder Vimeo, eingebettet erst nach Klick (url)
+  // spaetere Phasen: LIVE, ASSIGNMENT, ...
 }
 
 enum CompletionRule {
   NONE
   MANUAL
   VIEW
+}
+
+// --- Kursdateien (Kursaufbau Phase 2, docs/plan-kursaufbau.md Abschnitt 5.4) -----------------
+
+// Gespeicherter Dateiinhalt, einmal pro Inhalt (Pruefsumme SHA-256). Kursdateien verweisen darauf;
+// gleiche Dateien liegen nur einmal im Speicher. Geloescht wird er erst, wenn kein Verweis mehr
+// besteht (onDelete: Restrict an CourseFile, Aufraeumen in src/lib/course-files.ts).
+// Die Mediathek (MediaFile) behaelt vorerst ihre eigenen Inhalte; eine Kursdatei aus der
+// Mediathek ist eine Kopie unter eigenem Pfad, damit Loeschen in der Mediathek den Kurs nie trifft.
+model StoredFile {
+  id           String       @id @default(cuid())
+  sha256       String       @unique
+  mimeType     String
+  sizeBytes    Int
+  // kleine Dateien ohne Blob-Speicher in der Datenbank, sonst im privaten Blob-Speicher
+  data         Bytes?
+  blobPathname String?
+  createdAt    DateTime     @default(now())
+  courseFiles  CourseFile[]
+}
+
+// Datei, die dem Kurs gehoert (nicht der Lehrkraft, Entscheidung E4). Bleibt bei
+// Lehrkraftwechsel, beim Loeschen der Mediathek-Datei und eines Lehrkraft-Kontos erhalten.
+model CourseFile {
+  id                String           @id @default(cuid())
+  courseId          String
+  course            Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  storedFileId      String
+  storedFile        StoredFile       @relation(fields: [storedFileId], references: [id], onDelete: Restrict)
+  title             String
+  fileName          String
+  // wer sie hinzugefuegt hat; bewusst ohne Relation (bleibt bei Konto-Loeschung stehen)
+  addedById         String?
+  // nur Herkunft aus der Mediathek, keine Abhaengigkeit
+  sourceMediaFileId String?
+  createdAt         DateTime         @default(now())
+  items             CourseItemFile[]
+
+  @@index([courseId])
+  @@index([storedFileId])
+}
+
+// Datei eines Inhalts (Datei oder Ordner).
+model CourseItemFile {
+  id           String     @id @default(cuid())
+  itemId       String
+  item         CourseItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  courseFileId String
+  // NoAction statt Restrict: wird erst am Ende der Anweisung geprueft, damit das Loeschen eines
+  // ganzen Kurses (Cascade ueber Inhalte und Kursdateien) geht; einzeln bleibt Loeschen gesperrt.
+  courseFile   CourseFile @relation(fields: [courseFileId], references: [id], onDelete: NoAction)
+  position     Int
+
+  @@unique([itemId, courseFileId])
+  @@index([courseFileId])
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { RichText } from "@/components/rich-text";
+import { ItemDetail } from "@/components/course-content/item-detail";
 import { showsContent } from "@/lib/course-content-access";
 import { getContentSettings, ITEM_TYPE_LABELS, loadVisibleItem } from "@/lib/course-content";
 import { requireManagedCourse } from "@/lib/course-manage";
@@ -35,17 +35,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
           Bearbeiten
         </Link>
       </div>
-      {item.type === "LINK" && item.url && (
-        <p>
-          <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-azure-800 underline">
-            {item.url} ↗
-          </a>
-        </p>
-      )}
-      <div className="border border-gold-400/40 bg-white p-4 sm:p-6">
-        <RichText value={item.body} />
-        {!item.body && <p className="text-sm text-brand-600">Keine Beschreibung.</p>}
-      </div>
+      <ItemDetail item={item} />
     </article>
   );
 }

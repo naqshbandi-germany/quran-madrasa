@@ -68,7 +68,14 @@ export async function loadCourseContent(courseId: string, viewer: Viewer, now = 
 export async function loadVisibleItem(courseId: string, itemId: string, viewer: Viewer, now = new Date()) {
   const item = await prisma.courseItem.findFirst({
     where: { id: itemId, courseId },
-    include: { section: { include: { parent: true } } },
+    include: {
+      section: { include: { parent: true } },
+      // Dateien ohne Inhalt (data) laden, nur Typ und Groesse
+      files: {
+        orderBy: { position: "asc" },
+        include: { courseFile: { select: { id: true, title: true, fileName: true, storedFile: { select: { mimeType: true, sizeBytes: true } } } } },
+      },
+    },
   });
   if (!item) return null;
   if (!canSeeItem(viewer, item, item.section, now, item.section.parent)) return null;
@@ -92,6 +99,9 @@ export const ITEM_TYPE_LABELS = {
   PAGE: "Textseite",
   TEXT: "Text- und Medienfeld",
   LINK: "Link",
+  FILE: "Datei",
+  FOLDER: "Verzeichnis",
+  VIDEO: "Video (YouTube/Vimeo)",
 } as const;
 
 // Auswahlliste "Abschnitt" in den Formularen: oberste Ebene, Unterabschnitte eingerueckt.

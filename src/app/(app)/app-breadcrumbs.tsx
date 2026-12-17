@@ -45,7 +45,7 @@ function buildCrumbs(pathname: string, names: Record<string, string>): Crumb[] {
       continue;
     }
     // Reiter der Kursverwaltung stehen als Reiter unter dem Kurstitel, nicht in der Pfadleiste.
-    if (prev && parts[i - 2] === "courses" && ["sitzungen", "nachrichten", "einstellungen", "teilnehmer", "bewertungen", "berichte"].includes(part)) {
+    if (prev && parts[i - 2] === "courses" && ["sitzungen", "nachrichten", "einstellungen", "teilnehmer", "bewertungen", "berichte", "dateien"].includes(part)) {
       continue;
     }
     // Kursaufbau: Ordner ohne eigene Seite ueberspringen, Inhalte und Abschnitte allgemein benennen.

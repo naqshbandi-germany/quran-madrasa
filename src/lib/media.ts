@@ -19,6 +19,13 @@ const ALLOWED: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
   mp3: "audio/mpeg",
+  // Audio und Video fuer den Kursaufbau (Player im Browser). Video in der Praxis nur mit
+  // Blob-Speicher, ohne ihn gilt die Grenze von 4 MB je Datei.
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  mp4: "video/mp4",
+  webm: "video/webm",
   txt: "text/plain",
   doc: "application/msword",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

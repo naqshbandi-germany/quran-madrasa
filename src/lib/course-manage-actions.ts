@@ -10,6 +10,7 @@ import type { ActionResult } from "@/lib/account-actions";
 import { validateParticipant } from "@/lib/participant-rules";
 import { audienceKey, isStage, parseAudience, retitle, STAGE_LABELS, type Stage } from "@/lib/course-stage";
 import { sendCoursePromotedNotice } from "@/lib/notification-email";
+import { cleanupOrphanStoredFiles } from "@/lib/course-files";
 import { prisma } from "@/lib/prisma";
 import { removeUpcomingSeriesSessions } from "@/lib/series";
 import { deleteZoomMeeting } from "@/lib/zoom";
@@ -202,6 +203,8 @@ export async function deleteCourse(formData: FormData) {
     prisma.scheduleSlot.deleteMany({ where: { courseId } }),
     prisma.course.delete({ where: { id: courseId } }),
   ]);
+  // Kursdateien sind mit dem Kurs geloescht; nicht mehr gebrauchte Inhalte aufraeumen
+  await cleanupOrphanStoredFiles();
 
   revalidateCourse(course.id, course.slug);
   redirect("/teacher/kurse?geloescht=1");

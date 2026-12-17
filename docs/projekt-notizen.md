@@ -124,6 +124,20 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   und Anzeigen über eine Positivliste bereinigt (`src/lib/rich-text.ts`), kein HTML.
 - Wer was sieht: `src/lib/course-content-access.ts` (ohne Imports, Tests in `tests/`,
   `npm test`, läuft in der CI).
+- **Phase 2 (Dateien und Medien):** Inhalte „Datei“, „Verzeichnis“ und „Video (YouTube/Vimeo)“.
+  Dateien gehören dem Kurs (`CourseFile`), jeder Inhalt liegt nur einmal im Speicher
+  (`StoredFile`, SHA-256), Übersicht unter Mehr › Kursdateien. Aus der Mediathek wird eine Kopie
+  übernommen, Löschen in der Mediathek ändert am Kurs nichts. Abruf nur über
+  `/api/kurs/datei/<Inhalt>/<Datei>` mit Prüfung (Team bzw. eingeschriebene Teilnehmer, Inhalt
+  sichtbar). PDFs zeigt ein eigener Betrachter (react-pdf/pdf.js, `pdf-viewer.tsx`) mit
+  Blättern, Zoom, Vollbild und Download, auch auf dem iPhone alle Seiten. Video lädt erst nach Klick (youtube-nocookie.com, Vimeo mit dnt=1). Neue Dateitypen:
+  m4a, ogg, wav, mp4, webm. Logik in `src/lib/course-files.ts`, DB-Tests in
+  `tests/course-files.db.test.mjs` (lokal: `node --env-file=.env --import tsx --test tests/`).
+- Offen zu Phase 2: Absatz zu YouTube/Vimeo in der Datenschutzerklärung (Projektleitung);
+  Papierkorb mit Verzögerung für gelöschte Blob-Dateien (heute sofort nach erneuter Prüfung);
+  Mediathek auf `StoredFile` umstellen; „Bild aus der Mediathek“ im Editor; Hinweis bei
+  doppelter Datei in der eigenen Mediathek; Option „Dateien auch im Kurs ablegen“ bei
+  Nachrichten. Mit echtem Blob-Speicher (Vercel-Vorschau) testen.
 - Wünsche von Elias (17.12.), bewusst nicht in Phase 1: Zoom-Link zur nächsten Stunde immer oben
   im Kurs (Phase 4, Live-Unterricht), Ankündigungen oben im Kurs, Kalender mit Terminen und
   Hausaufgaben in der Schüleransicht (mit Phase 4/5 einplanen).

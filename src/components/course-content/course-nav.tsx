@@ -33,6 +33,7 @@ export function CourseNav({ courseId, counts }: { courseId: string; counts: { pa
       active: rest.startsWith("/sitzungen") || rest.startsWith("/leseproben"),
       badge: newInSessions > 0 ? `${newInSessions} neu` : undefined,
     },
+    { label: "Kursdateien", href: `${base}/dateien`, active: rest.startsWith("/dateien") },
   ];
   const moreActive = more.some((m) => m.active);
 
