@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
 
+import { CopyButton } from "@/components/copy-button";
 import type { MoveTarget } from "@/lib/enrollment-move";
 import { dissolveCourseAction, moveEnrollmentAction, type MoveActionResult } from "@/lib/enrollment-move-actions";
 
@@ -139,15 +140,20 @@ export type DissolveRow = {
   excluded: string[];
 };
 
+// Offene Einladung (noch nicht angemeldet), z. B. "Fatima · fatima@example.de · gültig bis 03.01.2027"
+export type DissolveInvitation = { id: string; label: string };
+
 export function DissolveCourseForm({
   courseId,
   courseTitle,
   rows,
+  invitations,
   targets,
 }: {
   courseId: string;
   courseTitle: string;
   rows: DissolveRow[];
+  invitations: DissolveInvitation[];
   targets: MoveTarget[];
 }) {
   const [state, run, pending] = useActionState(dissolveCourseAction, INITIAL);
@@ -157,6 +163,28 @@ export function DissolveCourseForm({
   const errors = state.ok ? {} : (state.errors ?? {});
 
   const effective = (row: DissolveRow) => choices[row.enrollmentId] || all;
+
+  // Aufgeloest, aber Einladungen ohne E-Mail-Adresse: neue Links hier zeigen (nicht in der URL).
+  if (state.ok && state.links && state.links.length > 0) {
+    return (
+      <div className="space-y-4">
+        <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-3 text-sm text-green-900">
+          {state.message}
+        </p>
+        <ul className="divide-y divide-brand-100 border border-gold-400/40 bg-white text-sm">
+          {state.links.map((l) => (
+            <li key={l.link} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <span className="font-semibold text-brand-900">{l.name}</span>
+              <CopyButton text={l.link} label="Link kopieren" />
+            </li>
+          ))}
+        </ul>
+        <Link href={`/teacher/courses/${courseId}/einstellungen`} className="inline-block text-sm font-medium text-azure-800 underline">
+          Zu den Einstellungen
+        </Link>
+      </div>
+    );
+  }
   const removals = rows.filter((row) => effective(row) === "austragen");
 
   return (
@@ -238,6 +266,45 @@ export function DissolveCourseForm({
             );
           })}
         </ul>
+      )}
+
+      {invitations.length > 0 && (
+        <section aria-labelledby="eingeladen" className="space-y-2">
+          <h2 id="eingeladen" className="text-sm font-semibold text-brand-900">
+            Eingeladen, noch nicht angemeldet ({invitations.length})
+          </h2>
+          <p className="text-sm text-brand-700">
+            Übernommene Einladungen bekommen einen neuen Link (wieder voll gültig) und eine E-Mail mit dem neuen Kurs;
+            der alte Link gilt nicht mehr. Ohne E-Mail-Adresse erscheint der neue Link zum Weitergeben.
+          </p>
+          <ul className="divide-y divide-orange-200 border border-orange-300 bg-orange-50 text-sm">
+            {invitations.map((inv) => {
+              const error = errors[`einladung_${inv.id}`];
+              return (
+                <li key={inv.id} className="space-y-1 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-semibold text-brand-900">{inv.label}</p>
+                    <select
+                      name={`einladung_${inv.id}`}
+                      aria-label={`Zielkurs für die Einladung ${inv.label}`}
+                      defaultValue=""
+                      className="w-full border border-brand-300 bg-white px-3 py-2 sm:w-96"
+                    >
+                      <option value="">wie „Zielkurs für alle“</option>
+                      {targets.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {targetLabel(t)}
+                        </option>
+                      ))}
+                      <option value="verfallen">Nicht übernehmen: Einladung verfällt</option>
+                    </select>
+                  </div>
+                  {error && <p className="text-sm font-medium text-red-800">{error}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       <NoteField />

@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-import { DissolveCourseForm, type DissolveRow } from "@/components/enrollment-move-forms";
+import { DissolveCourseForm, type DissolveInvitation, type DissolveRow } from "@/components/enrollment-move-forms";
 import { PageHeader } from "@/components/page-header";
 import { nameWithMuslimName, requireManagedCourse } from "@/lib/course-manage";
-import { fitsParticipant, moveTargets } from "@/lib/enrollment-move";
+import { fitsParticipant, moveTargets, pendingInvitationsWhere } from "@/lib/enrollment-move";
 import { prisma } from "@/lib/prisma";
 
 export const metadata = { title: "Kurs auflösen" };
@@ -13,7 +13,7 @@ export const metadata = { title: "Kurs auflösen" };
 export default async function DissolveCoursePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { course } = await requireManagedCourse(id);
-  const [enrollments, targets] = await Promise.all([
+  const [enrollments, invitations, targets] = await Promise.all([
     prisma.enrollment.findMany({
       where: { courseId: course.id },
       include: {
@@ -22,8 +22,14 @@ export default async function DissolveCoursePage({ params }: { params: Promise<{
       },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.invitation.findMany({
+      where: pendingInvitationsWhere(course.id),
+      select: { id: true, name: true, email: true, expiresAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
     moveTargets(course),
   ]);
+  const dateFormat = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" });
 
   const rows: DissolveRow[] = enrollments.map((e) => ({
     enrollmentId: e.id,
@@ -34,6 +40,11 @@ export default async function DissolveCoursePage({ params }: { params: Promise<{
       ...e.participant.enrollments.map((x) => x.courseId),
       ...targets.filter((t) => !fitsParticipant(t.ageGroups, e.participant.relation)).map((t) => t.id),
     ],
+  }));
+
+  const pending: DissolveInvitation[] = invitations.map((inv) => ({
+    id: inv.id,
+    label: [inv.name || "ohne Namen", inv.email ?? "Link ohne E-Mail-Adresse", `gültig bis ${dateFormat.format(inv.expiresAt)}`].join(" · "),
   }));
 
   return (
@@ -53,10 +64,10 @@ export default async function DissolveCoursePage({ params }: { params: Promise<{
           Lege zuerst den neuen Kurs an oder öffne ihn zur Anmeldung.
         </p>
       )}
-      {enrollments.length === 0 && (
+      {enrollments.length === 0 && pending.length === 0 && (
         <p className="text-sm text-brand-800">Der Kurs hat keine Teilnehmer; er wird nur beendet (Entwurf, kommende Stunden entfernt).</p>
       )}
-      <DissolveCourseForm courseId={course.id} courseTitle={course.title} rows={rows} targets={targets} />
+      <DissolveCourseForm courseId={course.id} courseTitle={course.title} rows={rows} invitations={pending} targets={targets} />
       <Link href={`/teacher/courses/${course.id}/einstellungen`} className="inline-block text-sm font-medium text-azure-800 underline">
         Abbrechen
       </Link>
