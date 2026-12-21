@@ -36,7 +36,9 @@ Prüfer ein (bei Zwischenständen als Draft).
 - Das Repo ist öffentlich: keine Passwörter, Tokens oder Zugangsdaten ins Repo oder in Chats –
   nur als GitHub-Secrets bzw. Vercel-Variablen.
 
-## Stand und offene Punkte (13.12.2026)
+## Stand und offene Punkte (21.12.2026)
 
+- Datenbanken (Produktion und Test) liegen seit 21.12. im eigenen Prisma-Konto (Starter), nicht mehr
+  im Vercel-Marktplatz. Aufräumen der alten Datenbanken offen, siehe `docs/projekt-notizen.md`.
 - Team-Einrichtung angelegt (Branch `einrichtung/team`). Fachlicher Stand und offene Punkte:
   siehe `docs/projekt-notizen.md`.

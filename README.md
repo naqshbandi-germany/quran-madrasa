@@ -307,13 +307,14 @@ Vorschau liest und schreibt nur dort (`src/lib/prisma.ts`, `scripts/database-url
 
 ### Einrichten (einmalig, in Vercel)
 
-1. **Test-Datenbank anlegen** (entfällt, wenn schon eine mit Präfix `TEST_` verbunden ist):
-   Vercel → Projekt → *Storage* → *Create Database* → *Prisma Postgres*, Name z. B.
-   „madrasa-test“. Beim Verbinden mit dem Projekt **nur die Umgebung „Preview“** anhaken und als
-   *Environment Variables Prefix* `TEST_` eintragen. Vercel setzt dann u. a. `TEST_DATABASE_URL`
-   (**geheim**).
+1. **Test-Datenbank anlegen** (entfällt, wenn `TEST_DATABASE_URL` schon gesetzt ist): In der
+   Prisma-Konsole (console.prisma.io) im Projekt `madrasa` eine zweite Datenbank anlegen, z. B.
+   „test“, Region Frankfurt. Dort einen *Connection String* erzeugen (Connection pooling aus,
+   Adresse beginnt mit `postgres://`) und sicher ablegen; er wird nur einmal angezeigt.
 2. **Variablen nur für „Preview“** setzen (*Settings → Environment Variables*, beim Anlegen nur
    „Preview“ anhaken):
+   - `TEST_DATABASE_URL` = der Connection String der Test-Datenbank (**geheim**, Typ „Secret“,
+     ohne Anführungszeichen).
    - `PREVIEW_OWN_DATABASE` = `1` (öffentlich). Schaltet die Test-Datenbank ein. In Produktion
      und lokal hat die Variable keine Wirkung; fehlt `TEST_DATABASE_URL`, bricht der Build ab,
      statt auf die echte Datenbank auszuweichen.
@@ -328,10 +329,15 @@ Vorschau liest und schreibt nur dort (`src/lib/prisma.ts`, `scripts/database-url
    Vorschauen im selben Speicher wie die echten Dateien.
 5. Neu deployen: im Pull Request einen Commit pushen oder in Vercel beim Deployment *Redeploy*.
    Im Build-Log steht dann „Migrationen laufen auf der Test-Datenbank“.
-6. **Testdaten** einmalig anlegen: lokal `TEST_DATABASE_URL` (aus Vercel, **geheim**) in die
-   `.env` eintragen und `npm run seed:vorschau` ausführen. Das bringt die Test-Datenbank auf den
-   Stand der Migrationen und legt Admin, Beispiel-Lehrer und Beispielkurse an; die Passwörter
-   werden einmal ausgegeben.
+6. **Testdaten** einmalig anlegen: lokal `TEST_DATABASE_URL` (derselbe String, **geheim**) in die
+   `.env` eintragen und `npm run seed:vorschau` ausführen (unter Windows-PowerShell
+   `npm.cmd run seed:vorschau`, falls Skripte gesperrt sind). Das bringt die Test-Datenbank auf
+   den Stand der Migrationen und legt Admin, Beispiel-Lehrer und Beispielkurse an; die Passwörter
+   werden einmal ausgegeben. Nicht abfotografieren oder in Chats schicken; nach dem ersten
+   Anmelden in der Vorschau im Konto ändern.
+
+Die Produktions-Datenbank (`DATABASE_URL`) gehört dagegen **nicht** in die lokale `.env`; lokal
+gilt die Docker-Datenbank.
 
 ### Was in Vorschauen anders ist
 
