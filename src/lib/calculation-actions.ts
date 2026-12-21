@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { auth } from "@/auth";
-import { QURAN_MAX_PARTICIPANTS, type CalcInput } from "@/lib/calculation";
+import { type CalcInput } from "@/lib/calculation";
 import { prisma } from "@/lib/prisma";
 
 const cents = z.number().int().min(0).max(100_000_000);
@@ -18,16 +18,30 @@ const kind = z.object({
   currentPriceCents: cents.nullable(),
 });
 
+const percent = z.number().min(0).max(100);
+const family = z.object({
+  enabled: z.boolean(),
+  tierCents: z.tuple([cents, cents, cents, cents]),
+  mix: z.tuple([percent, percent, percent]),
+  sharePercent: percent,
+});
+
 const schema = z.object({
   kinds: z.object({
-    quran: kind.extend({ participants: z.number().min(0).max(QURAN_MAX_PARTICIPANTS) }),
+    quran: kind,
     knowledge: kind,
     private: kind.extend({ participants: z.literal(1) }),
+  }),
+  family: z.object({ quran: family, knowledge: family }),
+  package: z.object({
+    personsMin: z.number().int().min(0).max(10_000),
+    personsMax: z.number().int().min(0).max(10_000),
+    currentPriceCents: cents.nullable(),
   }),
   fixedCosts: z
     .array(z.object({ label: z.string().trim().max(200), cents, interval: z.enum(["month", "year"]) }))
     .max(100),
-  feePercent: z.number().min(0).max(100),
+  feePercent: percent,
   feeFixedCents: cents,
   supportCents: cents,
   sadaqaCents: cents,
