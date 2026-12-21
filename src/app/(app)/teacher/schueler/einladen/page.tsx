@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { auth } from "@/auth";
 import { StudentInviteForm } from "@/components/student-invite-form";
+import { fundAvailableMonthlyCents, placeValueCents } from "@/lib/fund";
 import { editableEmail } from "@/lib/email-templates";
 import { callName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
@@ -19,18 +20,24 @@ export const dynamic = "force-dynamic";
 export default async function InviteStudentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string; art?: string }>;
+  searchParams: Promise<{ kurs?: string; probestunde?: string; gaeste?: string; art?: string; foerdertopf?: string }>;
 }) {
   const session = await auth();
   if (!session) return null;
   const isAdmin = session.user.role === "ADMIN";
-  const { kurs, probestunde, gaeste, art } = await searchParams;
+  const { kurs, probestunde, gaeste, art, foerdertopf } = await searchParams;
 
   const [courses, view, inviteEmail, trialEmail, sender] = await Promise.all([
     prisma.course.findMany({
       where: { isPublished: true, ...(isAdmin ? {} : { teacherId: session.user.id }) },
       orderBy: { title: "asc" },
-      select: { id: true, title: true, isHidden: true, teacher: { select: { name: true, muslimName: true } } },
+      select: {
+        id: true,
+        title: true,
+        isHidden: true,
+        priceCents: true,
+        teacher: { select: { name: true, muslimName: true } },
+      },
     }),
     resolveViewTimeZone(session.user.id),
     editableEmail("student_invite", session.user.id),
@@ -38,6 +45,8 @@ export default async function InviteStudentsPage({
     prisma.user.findUnique({ where: { id: session.user.id }, select: { name: true, muslimName: true } }),
   ]);
   const timeZone = view.timeZone;
+  // Foerdertopf: Stand fuer den Hinweis im Formular (ohne Namen) und Wert eines Platzes je Kurs.
+  const fundAvailable = await fundAvailableMonthlyCents();
 
   // Kommende Probestunden der sichtbaren Kurse, zu denen weitere Personen dazukommen koennen.
   const trials = await prisma.trialLesson.findMany({
@@ -113,6 +122,11 @@ export default async function InviteStudentsPage({
             initialTrialId={preselectedTrial?.id}
             initialMode={art === "probestunde" ? "probestunde" : "kurs"}
             allowFree={isAdmin}
+            fund={{
+              availableCents: fundAvailable,
+              placeValues: Object.fromEntries(courses.map((c) => [c.id, placeValueCents(c)])),
+              initial: foerdertopf === "1",
+            }}
             timeZoneHint={timeZone === "Europe/Berlin" ? "deutscher Zeit" : `deiner Zeitzone: ${timeZoneLabel(timeZone)}`}
           />
         </section>

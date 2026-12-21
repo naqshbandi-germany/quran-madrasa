@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 
+import { recordInvoiceIncome } from "@/lib/fund";
 import { sendPaymentFailedNotice } from "@/lib/notification-email";
 import { recordEvent } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
@@ -43,11 +44,18 @@ export async function POST(request: Request) {
       await syncSubscription(subscription);
       break;
     }
+    case "invoice.paid": {
+      // Sadaqa-Plaetze und Foerderbeitraege: bezahlten Anteil in den Foerdertopf buchen.
+      await recordInvoiceIncome(event.data.object as Stripe.Invoice);
+      break;
+    }
     case "invoice.payment_failed": {
       // Nur Verlaengerungen melden; beim ersten Checkout sieht der Nutzer den Fehler direkt.
       const invoice = event.data.object as Stripe.Invoice;
       const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
-      if (customerId && invoice.billing_reason === "subscription_cycle") {
+      // Foerdermitgliedschaften ohne Konto: Stripe erinnert selbst, keine Meldung an Admins.
+      const support = invoice.parent?.subscription_details?.metadata?.kind === "support";
+      if (customerId && !support && invoice.billing_reason === "subscription_cycle") {
         const courseId = invoice.parent?.subscription_details?.metadata?.courseId ?? null;
         await sendPaymentFailedNotice(customerId, courseId);
         // Admins informieren (einmal pro Rechnung, auch wenn Stripe mehrmals versucht).

@@ -9,6 +9,8 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import type { EmailContentOptions } from "@/lib/email-templates";
 import { emailOptionsFromForm } from "@/lib/email-override";
+import { formatPrice } from "@/lib/course-labels";
+import { fundAvailableMonthlyCents, placeValueCents } from "@/lib/fund";
 import { createStudentInvitation, STUDENT_INVITE_TTL_DAYS } from "@/lib/invitations";
 import { enrolledEmails, lookupInvitee, normalizeEmail, type KnownInvitee } from "@/lib/invitees";
 import { prisma } from "@/lib/prisma";
@@ -179,7 +181,27 @@ export async function inviteStudents(_prev: StudentInviteState, formData: FormDa
   }
 
   const isTrial = formData.get("trial") === "on";
-  const freeEnrollment = !isTrial && isAdmin && formData.get("free") === "on";
+  // Platz aus dem Foerdertopf (Lehrkraft fuer eigene Kurse, Admins fuer alle): kostenlos oder mit
+  // Eigenanteil. Der Wert pro Monat (Kurspreis minus Eigenanteil) zaehlt gegen den Topf.
+  let fund: { valueCents: number; ownShareCents: number; note: string | null } | null = null;
+  if (!isTrial && formData.get("fund") === "on") {
+    const place = placeValueCents(course);
+    let ownShareCents = 0;
+    if (formData.get("fundKind") === "reduced") {
+      ownShareCents = Math.round(Number(text(formData, "fundShare").replace(",", ".")) * 100);
+      if (!Number.isFinite(ownShareCents) || ownShareCents < 100 || ownShareCents >= place) {
+        return {
+          ok: false,
+          message: `Bitte einen Eigenanteil zwischen 1 € und weniger als ${formatPrice(place, course.currency)} angeben (sonst „Kostenlos“ wählen).`,
+        };
+      }
+      if (!course.stripePriceId) {
+        return { ok: false, message: "Für diesen Kurs ist noch kein Stripe-Preis hinterlegt, ein vergünstigter Platz ist nicht möglich." };
+      }
+    }
+    fund = { valueCents: place - ownShareCents, ownShareCents, note: text(formData, "fundNote").slice(0, 500) || null };
+  }
+  const freeEnrollment = !isTrial && (fund ? fund.ownShareCents === 0 : isAdmin && formData.get("free") === "on");
   if (!isTrial && !freeEnrollment && !course.stripePriceId) {
     return { ok: false, message: "Für diesen Kurs ist noch kein Stripe-Preis hinterlegt, eine Anmeldung mit Bezahlung ist nicht möglich." };
   }
@@ -259,6 +281,7 @@ export async function inviteStudents(_prev: StudentInviteState, formData: FormDa
         name: name || null,
         email: email || null,
         freeEnrollment,
+        fund,
         delivery: mode,
         sampleRequest,
         trialGuestId: guestId && guestIds.has(guestId) ? guestId : null,
@@ -271,7 +294,7 @@ export async function inviteStudents(_prev: StudentInviteState, formData: FormDa
         ok: true,
         message: successMessage(mode, mailed, email || null),
         link,
-        shareText: `${greeting}hier ist deine Einladung zum Kurs „${course.title}“ bei Islam unter Freunden${freeEnrollment ? " (für dich kostenlos)" : ""}. Der Link ist ${STUDENT_INVITE_TTL_DAYS} Tage gültig: ${link}${sampleShareText}`,
+        shareText: `${greeting}hier ist deine Einladung zum Kurs „${course.title}“ bei Islam unter Freunden${freeEnrollment ? " (für dich kostenlos)" : fund ? ` (für dich vergünstigt: ${formatPrice(fund.ownShareCents, course.currency)} im Monat)` : ""}. Der Link ist ${STUDENT_INVITE_TTL_DAYS} Tage gültig: ${link}${sampleShareText}`,
       });
     } catch (err) {
       console.error("Kurs-Einladung fehlgeschlagen:", err);
@@ -280,7 +303,12 @@ export async function inviteStudents(_prev: StudentInviteState, formData: FormDa
   }
 
   const okCount = results.filter((r) => r.ok).length;
-  const free = freeEnrollment ? " Die Anmeldung erfolgt ohne Zahlung (jeder Link einmal nutzbar)." : "";
+  let free = freeEnrollment ? " Die Anmeldung erfolgt ohne Zahlung (jeder Link einmal nutzbar)." : "";
+  if (fund) {
+    if (!freeEnrollment) free = ` Vergünstigter Platz aus dem Fördertopf (Eigenanteil ${formatPrice(fund.ownShareCents, course.currency)} im Monat, jeder Link einmal nutzbar).`;
+    const available = await fundAvailableMonthlyCents();
+    if (available < 0) free += " Hinweis: Im Fördertopf ist damit mehr vergeben, als monatlich zugesagt ist.";
+  }
   let message: string;
   if (results.length === 1) message = `${results[0].message}${results[0].ok ? free : ""}`;
   else if (mode === "link") message = `${okCount} von ${results.length} Einladungslinks erstellt. Kopiere sie und schicke sie selbst weiter, z. B. per WhatsApp.${free}`;

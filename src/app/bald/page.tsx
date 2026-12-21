@@ -34,12 +34,12 @@ async function loadCourses() {
   }
 }
 
-// Preise zum Start (Entscheidung des Vereins, Nov. 2026). Verbindlich ist der Preis vor der Zahlung.
+// Preise zum Start (Entscheidung des Vereins, Nov. 2026; Quran-Kinderkurse gesenkt im Dez. 2026). Verbindlich ist der Preis vor der Zahlung.
 const PRICES = [
   { label: "Erwachsene, Gruppenkurs", price: "35 € im Monat", detail: "pro Person und Kurs" },
-  { label: "Kinder, ein Platz im Gruppenkurs", price: "25 € im Monat", detail: "ein Kind in einem Kurs" },
-  { label: "Kinder, zwei Kursplätze", price: "45 € im Monat", detail: "zusammen pro Familie" },
-  { label: "Kinder, ab drei Kursplätzen", price: "65 € im Monat", detail: "zusammen pro Familie, mehr wird es nicht" },
+  { label: "Kinder, ein Platz im Qurankurs", price: "20 € im Monat", detail: "ein Kind in einem Kurs" },
+  { label: "Kinder, zwei Plätze in Qurankursen", price: "35 € im Monat", detail: "zusammen pro Familie" },
+  { label: "Kinder, ab drei Plätzen in Qurankursen", price: "45 € im Monat", detail: "zusammen pro Familie, mehr wird es nicht" },
   {
     label: "Einzelunterricht, z. B. Hifz-Begleitung",
     price: "20 € pro Stunde",

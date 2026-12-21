@@ -13,6 +13,7 @@ import { callName, fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import { buildEmail } from "@/lib/email-templates";
+import { courseItem } from "@/lib/fund";
 import { getStripe } from "@/lib/stripe";
 import { retrieveSubscriptionIfPresent } from "@/lib/stripe-subscription";
 import { enrolledEmails } from "@/lib/waitlist-cleanup";
@@ -199,14 +200,20 @@ export async function removeParticipantFromCourse(enrollmentId: string): Promise
       if (!sub) {
         subscriptionInOtherAccount = true;
       } else {
-        const item = sub.items.data[0];
+        // Kursposition (nicht die Position mit Sadaqa-Plaetzen)
+        const item = courseItem(sub);
         const remaining = (sub.metadata.participantIds ?? "")
           .split(",")
           .map((id) => id.trim())
           .filter((id) => id && id !== enrollment.participantId);
-        const quantity = item?.quantity ?? 1;
+        // Familien-Abo: Die Plaetze stehen in der Datenbank (auch in anderen Kursen), die
+        // Metadaten nennen nur die erste Anmeldung.
+        const family = enrollment.subscription.family;
+        const quantity = family
+          ? await prisma.enrollment.count({ where: { subscriptionId: enrollment.subscription.id } })
+          : (item?.quantity ?? 1);
 
-        if (!item || quantity <= 1 || remaining.length === 0) {
+        if (!item || quantity <= 1 || (!family && remaining.length === 0)) {
           if (sub.status !== "canceled") await stripe.subscriptions.cancel(sub.id, { prorate: false });
           subscriptionEnded = true;
         } else {
