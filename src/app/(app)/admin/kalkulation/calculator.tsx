@@ -4,21 +4,21 @@ import { useMemo, useState, useTransition } from "react";
 
 import { TrashIcon } from "@/components/icons";
 import { ROW_ACTION_DANGER } from "@/components/row-action";
-import { calculate, familyTotal, type CalcCourse, type CalcInput, type CourseResult } from "@/lib/calculation";
+import {
+  COURSE_KIND_LABELS,
+  COURSE_KINDS,
+  QURAN_MAX_PARTICIPANTS,
+  WEEKS_PER_MONTH,
+  calculate,
+  monthlyCents,
+  type CalcInput,
+  type CalcResult,
+  type CourseKind,
+  type CourseKindInput,
+  type FixedCost,
+  type Scenario,
+} from "@/lib/calculation";
 import { saveCalculation } from "@/lib/calculation-actions";
-
-export type LiveCourse = {
-  courseId: string;
-  title: string;
-  teacher: string;
-  family: boolean;
-  priceCents: number;
-  hoursPerMonth: number;
-  participants: number;
-  fundedPlaces: number;
-  maxParticipants: number | null;
-  hidden: boolean;
-};
 
 const euro = (cents: number, digits = 2) =>
   new Intl.NumberFormat("de-DE", {
@@ -27,27 +27,44 @@ const euro = (cents: number, digits = 2) =>
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(cents / 100);
+const euroOrDash = (cents: number | null, digits = 2) => (cents == null ? "–" : euro(cents, digits));
+const decimal = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 
 const INPUT = "w-full min-w-0 border border-brand-300 bg-white px-2 py-1 text-right text-sm tabular-nums";
 const CARD = "border border-gold-400/40 bg-white p-4";
 
+const KIND_HINTS: Record<CourseKind, string> = {
+  quran: `Gruppe, höchstens ${QURAN_MAX_PARTICIPANTS} Teilnehmer`,
+  knowledge: "Frontalunterricht, größere Gruppen möglich",
+  private: "immer 1 Teilnehmer",
+};
+
+const SCENARIOS: { key: Scenario; label: string; detail: string }[] = [
+  { key: "bad", label: "Schlechtes Jahr", detail: "Mindestzahl der Kurse" },
+  { key: "mid", label: "Mitte", detail: "Durchschnitt" },
+  { key: "good", label: "Gutes Jahr", detail: "Höchstzahl der Kurse" },
+];
+
 // Zahlenfeld mit deutschem Komma; meldet jede gueltige Eingabe sofort (Live-Rechnung).
+// Mit onClear darf das Feld leer bleiben (Wert null).
 function NumberField({
   value,
   onChange,
+  onClear,
   scale = 1,
   label,
+  placeholder,
   className = "",
-  step,
 }: {
-  value: number;
+  value: number | null;
   onChange: (value: number) => void;
+  onClear?: () => void;
   scale?: number; // 100 fuer Euro-Felder (Wert in Cent)
   label: string;
+  placeholder?: string;
   className?: string;
-  step?: string;
 }) {
-  const format = (v: number) => String(Math.round((v / scale) * 100) / 100).replace(".", ",");
+  const format = (v: number | null) => (v == null ? "" : decimal(v / scale));
   const [text, setText] = useState(format(value));
   const [lastValue, setLastValue] = useState(value);
   if (value !== lastValue) {
@@ -60,12 +77,19 @@ function NumberField({
       inputMode="decimal"
       aria-label={label}
       title={label}
+      placeholder={placeholder}
       value={text}
-      data-step={step}
       onChange={(e) => {
         setText(e.target.value);
+        if (e.target.value.trim() === "") {
+          if (onClear) {
+            setLastValue(null);
+            onClear();
+          }
+          return;
+        }
         const parsed = Number(e.target.value.replace(/\./g, "").replace(",", "."));
-        if (e.target.value.trim() !== "" && Number.isFinite(parsed) && parsed >= 0) {
+        if (Number.isFinite(parsed) && parsed >= 0) {
           const next = Math.round(parsed * scale);
           setLastValue(next);
           onChange(next);
@@ -89,88 +113,10 @@ function Tile({ label, value, detail, tone }: { label: string; value: string; de
   );
 }
 
-// Je Kurs: geplante Teilnehmer (Balken) gegen die noetige Zahl (Strich: Lehrkraft gedeckt,
-// gestrichelt: zusaetzlich Anteil an den Fixkosten) und die Hoechstzahl (Kappe).
-function ParticipantsChart({ courses }: { courses: CourseResult[] }) {
-  const rows = courses.filter((c) => c.active);
-  if (rows.length === 0) return null;
-  const scaleMax = Math.max(
-    5,
-    ...rows.map((c) => Math.max(c.participants, c.breakEvenFull ?? 0, c.breakEvenTeacher ?? 0, c.maxParticipants ?? 0)),
-  );
-  const pct = (n: number) => `${Math.min(100, (n / scaleMax) * 100)}%`;
-  return (
-    <div className={CARD}>
-      <h2 className="font-semibold text-azure-800">Teilnehmer je Kurs: geplant und nötig</h2>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-brand-700">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-sm bg-green-700" /> geplant, trägt sich
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-sm bg-red-700" /> geplant, reicht nicht
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-0.5 bg-brand-900" /> nötig für die Lehrkraft
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-0 border-l-2 border-dashed border-azure-800" /> nötig mit Fixkostenanteil
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-1.5 bg-brand-300" /> Höchstzahl
-        </span>
-      </div>
-      <ul className="mt-4 space-y-3">
-        {rows.map((c) => {
-          const needed = c.breakEvenFull ?? c.breakEvenTeacher;
-          const ok = needed != null && c.participants >= needed;
-          const missing = needed != null ? Math.max(0, needed - c.participants) : null;
-          const overCap = needed != null && c.maxParticipants != null && needed > c.maxParticipants;
-          const tip = `${c.title}: ${c.participants} geplant, nötig ${c.breakEvenTeacher ?? "–"} (Lehrkraft) bzw. ${c.breakEvenFull ?? "–"} (mit Fixkosten)${c.maxParticipants != null ? `, höchstens ${c.maxParticipants}` : ""}`;
-          return (
-            <li key={`${c.courseId ?? "plan"}-${c.title}`} className="grid gap-1 sm:grid-cols-[14rem_1fr] sm:items-center sm:gap-3" title={tip}>
-              <div className="min-w-0 text-sm">
-                <p className="truncate font-medium text-brand-900">{c.title || "Geplanter Kurs"}</p>
-                <p className="text-xs text-brand-700">
-                  {needed == null
-                    ? "Preis 0 €: trägt sich nie"
-                    : ok
-                      ? `trägt sich (${c.participants} von nötig ${needed})`
-                      : `fehlen ${missing} (${c.participants} von nötig ${needed})`}
-                  {overCap && " · mehr als Höchstzahl"}
-                </p>
-              </div>
-              <div className="relative h-6 bg-brand-50" role="img" aria-label={tip}>
-                <div
-                  className={`absolute inset-y-1 left-0 rounded-r ${ok ? "bg-green-700" : "bg-red-700"}`}
-                  style={{ width: pct(c.participants) }}
-                />
-                {c.maxParticipants != null && (
-                  <div className="absolute inset-y-0 w-1.5 bg-brand-300" style={{ left: pct(c.maxParticipants) }} />
-                )}
-                {c.breakEvenTeacher != null && (
-                  <div className="absolute -inset-y-0.5 w-0.5 bg-brand-900" style={{ left: pct(c.breakEvenTeacher) }} />
-                )}
-                {c.breakEvenFull != null && (
-                  <div
-                    className="absolute -inset-y-0.5 border-l-2 border-dashed border-azure-800"
-                    style={{ left: pct(c.breakEvenFull) }}
-                  />
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-1 grid sm:grid-cols-[14rem_1fr] sm:gap-3">
-        <span />
-        <div className="flex justify-between text-xs tabular-nums text-brand-600">
-          <span>0</span>
-          <span>{Math.round(scaleMax / 2)}</span>
-          <span>{scaleMax} Teilnehmer</span>
-        </div>
-      </div>
-    </div>
-  );
+function priceRange(min: number | null, max: number | null) {
+  if (min == null && max == null) return "–";
+  if (min == null || max == null || min === max) return euro((min ?? max) as number);
+  return `${euro(min)} – ${euro(max)}`;
 }
 
 function csvCell(value: string | number) {
@@ -179,41 +125,55 @@ function csvCell(value: string | number) {
 }
 
 // Tabelle fuer Excel (Semikolon, Komma als Dezimalzeichen, UTF-8 mit BOM)
-function downloadCsv(input: CalcInput) {
-  const r = calculate(input);
+function downloadCsv(input: CalcInput, r: CalcResult) {
   const e = (c: number | null) => (c == null ? "" : Math.round(c) / 100);
+  const n = (x: number) => Math.round(x * 100) / 100;
   const lines: (string | number)[][] = [
-    ["Kurs", "aktiv", "Preis/Platz (Ø)", "Stundensatz", "Stunden/Monat", "Teilnehmer", "davon Förderplätze", "Höchstzahl", "Einnahmen", "Gebühren", "Lehrkraft", "Fixkostenanteil", "Ergebnis inkl. Fixkosten", "nötig (Lehrkraft)", "nötig (mit Fixkosten)", "Preis nötig", "Ausgleich allein hier"],
-    ...r.courses.map((c) => [
-      c.title,
-      c.active ? "ja" : "nein",
-      e(c.perPlaceCents),
-      e(c.teacherRateCents),
-      c.hoursPerMonth,
-      c.participants,
-      c.fundedPlaces,
-      c.maxParticipants ?? "",
-      e(c.revenueCents),
-      e(c.feesCents),
-      e(c.teacherCostCents),
-      e(c.fixedShareCents),
-      e(c.marginCents - c.fixedShareCents),
-      c.breakEvenTeacher ?? "",
-      c.breakEvenFull ?? "",
-      e(c.priceNeededCents),
-      c.extraToBalance ?? "",
-    ]),
+    ["Kursart", "Kurse min. (schlechtes Jahr)", "Kurse max. (gutes Jahr)", "Ø Teilnehmer", "Stundensatz", "Std./Woche", "Std./Monat", "Lehrkraft je Kurs/Monat", "Preis aktuell", "Preis nötig min. (gutes Jahr)", "Preis nötig Mitte", "Preis nötig max. (schlechtes Jahr)"],
+    ...COURSE_KINDS.map((kind) => {
+      const k = input.kinds[kind];
+      const res = r.kinds[kind];
+      return [
+        COURSE_KIND_LABELS[kind],
+        k.coursesMin,
+        k.coursesMax,
+        n(res.participants),
+        e(k.teacherRateCents),
+        n(k.hoursPerWeek),
+        n(res.hoursPerMonth),
+        e(res.teacherCostPerCourseCents),
+        e(k.currentPriceCents),
+        e(res.priceMinCents),
+        e(res.priceMidCents),
+        e(res.priceMaxCents),
+      ];
+    }),
     [],
-    ["Fixkosten"],
-    ...input.fixedCosts.map((f) => [f.label, "", e(f.cents)]),
+    ["Szenario", "Kurse", "Plätze", "Lehrkräfte/Monat", "Fixkostenanteil je Platz", "Einnahmen (aktuelle Preise)", "Gebühren", "Ergebnis/Monat", "Ergebnis/Jahr"],
+    ...SCENARIOS.map(({ key, label }) => {
+      const s = r.scenarios[key];
+      return [
+        label,
+        n(s.courses),
+        n(s.places),
+        e(s.teacherCostCents),
+        e(s.fixedShareCents),
+        e(s.revenueCents),
+        e(s.feesCents),
+        e(s.resultCents),
+        e(s.resultCents == null ? null : s.resultCents * 12),
+      ];
+    }),
     [],
-    ["Summe pro Monat"],
-    ["Einnahmen Kurse", "", e(r.revenueCents)],
-    ["Zahlungsgebühren", "", e(-r.feesCents)],
-    ["Lehrkräfte", "", e(-r.teacherCostCents)],
-    ["Fixkosten", "", e(-r.fixedCostCents)],
-    ["Förderung (Fördermitglieder, Sadaqa)", "", e(r.fundingCents)],
-    ["Ergebnis", "", e(r.resultCents)],
+    ["Fixkosten", "Betrag", "Intervall", "pro Monat"],
+    ...input.fixedCosts.map((f) => [f.label, e(f.cents), f.interval === "year" ? "jährlich" : "monatlich", e(monthlyCents(f))]),
+    ["Summe", "", "", e(r.fixedCostCents)],
+    [],
+    ["Zahlungsgebühren Prozent", n(input.feePercent)],
+    ["Zahlungsgebühren fest je Zahlung", e(input.feeFixedCents)],
+    ["Förderung Fördermitglieder/Monat", e(input.supportCents)],
+    ["Förderung Sadaqa/Monat", e(input.sadaqaCents)],
+    ["Förderung nach Gebühren/Monat", e(r.fundingCents)],
   ];
   const csv = "﻿" + lines.map((l) => l.map(csvCell).join(";")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -226,14 +186,10 @@ function downloadCsv(input: CalcInput) {
 
 export function Calculator({
   initial,
-  live,
-  liveTiers,
   liveFunding,
   savedAt,
 }: {
   initial: CalcInput;
-  live: LiveCourse[];
-  liveTiers: CalcInput["familyTierCents"] | null;
   liveFunding: { supportCents: number; sadaqaCents: number };
   savedAt: string | null;
 }) {
@@ -242,15 +198,17 @@ export function Calculator({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, startSaving] = useTransition();
   const result = useMemo(() => calculate(input), [input]);
-  const liveById = new Map(live.map((c) => [c.courseId, c]));
 
   function update(patch: Partial<CalcInput>) {
     setInput((current) => ({ ...current, ...patch }));
     setDirty(true);
     setMessage(null);
   }
-  function updateCourse(index: number, patch: Partial<CalcCourse>) {
-    update({ courses: input.courses.map((c, i) => (i === index ? { ...c, ...patch } : c)) });
+  function updateKind(kind: CourseKind, patch: Partial<CourseKindInput>) {
+    update({ kinds: { ...input.kinds, [kind]: { ...input.kinds[kind], ...patch } } });
+  }
+  function updateFixed(index: number, patch: Partial<FixedCost>) {
+    update({ fixedCosts: input.fixedCosts.map((f, i) => (i === index ? { ...f, ...patch } : f)) });
   }
 
   function save() {
@@ -261,206 +219,229 @@ export function Calculator({
     });
   }
 
-  const good = result.resultCents >= 0;
-  const familyAvg = result.family;
+  const offered = COURSE_KINDS.filter((kind) => result.kinds[kind].offered);
 
   return (
     <div className="space-y-6">
-      {/* Ergebnis */}
+      {/* Empfohlener Preis je Kursart */}
       <section className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <Tile label="Einnahmen Kurse" value={euro(result.revenueCents, 0)} />
-          <Tile label="Lehrkräfte" value={`− ${euro(result.teacherCostCents, 0)}`} />
-          <Tile label="Fixkosten" value={`− ${euro(result.fixedCostCents, 0)}`} />
-          <Tile label="Zahlungsgebühren" value={`− ${euro(result.feesCents, 0)}`} />
-          <Tile label="Förderung" value={`+ ${euro(result.fundingCents, 0)}`} detail="Fördermitglieder und Sadaqa" />
-          <Tile
-            label="Ergebnis pro Monat"
-            value={euro(result.resultCents, 0)}
-            detail={good ? "Das Projekt trägt sich." : "Das Projekt trägt sich noch nicht."}
-            tone={good ? "good" : "bad"}
-          />
+        <div className="grid gap-3 sm:grid-cols-3">
+          {COURSE_KINDS.map((kind) => {
+            const k = result.kinds[kind];
+            const current = input.kinds[kind].currentPriceCents;
+            const tone =
+              !k.offered || current == null || k.priceMaxCents == null || k.priceMinCents == null
+                ? undefined
+                : current >= k.priceMaxCents
+                  ? "good"
+                  : current < k.priceMinCents
+                    ? "bad"
+                    : undefined;
+            return (
+              <Tile
+                key={kind}
+                label={`${COURSE_KIND_LABELS[kind]}: empfohlener Preis pro Platz und Monat`}
+                value={k.offered ? priceRange(k.priceMinCents, k.priceMaxCents) : "nicht geplant"}
+                detail={
+                  k.offered
+                    ? [
+                        `Mitte ${euroOrDash(k.priceMidCents)}`,
+                        current != null ? `aktuell ${euro(current)}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "Im guten Jahr keine Kurse eingetragen."
+                }
+                tone={tone}
+              />
+            );
+          })}
         </div>
-        {result.gap && (
-          <p role="status" className="border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-            Zum Ausgleich fehlen <strong>{euro(-result.resultCents, 0)} im Monat</strong>. Das entspricht etwa{" "}
-            {[
-              result.gap.familyPlaces != null && `${result.gap.familyPlaces} weiteren Kinderplätzen (Familienpreis)`,
-              result.gap.fixedPlaces != null && `${result.gap.fixedPlaces} weiteren Plätzen in Kursen mit festem Preis`,
-            ]
-              .filter(Boolean)
-              .join(" oder ")}
-            . Die Spalte „Ausgleich hier“ zeigt, wie viele Teilnehmer zusätzlich allein in einem Kurs reichen würden,
-            zum Beispiel in einem Wissenskurs statt in den Kinderkursen.
-          </p>
-        )}
+        <p className="text-xs text-brand-600">
+          Der niedrige Wert gilt für ein gutes Jahr (Fixkosten verteilen sich auf mehr Plätze), der hohe für ein
+          schlechtes Jahr. Grün: der aktuelle Preis deckt auch das schlechte Jahr, rot: nicht einmal das gute.
+        </p>
       </section>
 
-      <ParticipantsChart courses={result.courses} />
-
-      {/* Kurse */}
+      {/* Szenarien */}
       <section className={`${CARD} space-y-3`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-azure-800">Kurse</h2>
-          <p className="text-xs text-brand-600">
-            Graue Zahlen: aktueller Stand in der Datenbank. Stunden pro Monat aus dem Stundenplan (Wochenzeiten × 4,33).
-          </p>
-        </div>
+        <h2 className="font-semibold text-azure-800">Schlechtes und gutes Jahr</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[66rem] text-left text-sm">
+          <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="border-b border-brand-200 text-xs text-brand-700">
               <tr>
-                <th className="py-2 pr-2 font-medium">Mit</th>
-                <th className="py-2 pr-2 font-medium">Kurs</th>
-                <th className="w-24 py-2 pr-2 font-medium">Preis / Platz</th>
+                <th className="py-2 pr-2 font-medium" />
+                {SCENARIOS.map((s) => (
+                  <th key={s.key} className="py-2 pr-2 text-right font-medium">
+                    {s.label}
+                    <span className="block font-normal text-brand-600">{s.detail}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-brand-100 tabular-nums">
+              <tr>
+                <td className="py-2 pr-2">Kurse</td>
+                {SCENARIOS.map((s) => (
+                  <td key={s.key} className="py-2 pr-2 text-right">
+                    {decimal(result.scenarios[s.key].courses)}
+                    <span className="block text-xs text-brand-600">
+                      {offered.map((kind) => `${decimal(result.scenarios[s.key].kinds[kind].courses)} ${COURSE_KIND_LABELS[kind]}`).join(", ")}
+                    </span>
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-2 pr-2">Zahlende Plätze</td>
+                {SCENARIOS.map((s) => (
+                  <td key={s.key} className="py-2 pr-2 text-right">
+                    {decimal(result.scenarios[s.key].places)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-2 pr-2">Lehrkräfte pro Monat</td>
+                {SCENARIOS.map((s) => (
+                  <td key={s.key} className="py-2 pr-2 text-right">
+                    {euro(result.scenarios[s.key].teacherCostCents, 0)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-2 pr-2">Fixkostenanteil je Platz</td>
+                {SCENARIOS.map((s) => (
+                  <td key={s.key} className="py-2 pr-2 text-right">
+                    {euroOrDash(result.scenarios[s.key].fixedShareCents)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-2 pr-2">Einnahmen mit aktuellen Preisen</td>
+                {SCENARIOS.map((s) => (
+                  <td key={s.key} className="py-2 pr-2 text-right">
+                    {euroOrDash(result.scenarios[s.key].revenueCents, 0)}
+                  </td>
+                ))}
+              </tr>
+              <tr className="font-medium">
+                <td className="py-2 pr-2">Ergebnis mit aktuellen Preisen</td>
+                {SCENARIOS.map((s) => {
+                  const r = result.scenarios[s.key].resultCents;
+                  return (
+                    <td
+                      key={s.key}
+                      className={`py-2 pr-2 text-right ${r == null ? "" : r >= 0 ? "text-green-800" : "text-red-800"}`}
+                    >
+                      {r == null ? "–" : `${euro(r, 0)} / Monat`}
+                      {r != null && <span className="block text-xs font-normal">{euro(r * 12, 0)} / Jahr</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-brand-600">
+          Ergebnis = Einnahmen − Zahlungsgebühren − Lehrkräfte − Fixkosten + Förderung.
+          {result.missingCurrentPrice.length > 0 &&
+            ` Für das Ergebnis fehlt der aktuelle Preis bei: ${result.missingCurrentPrice.map((k) => COURSE_KIND_LABELS[k]).join(", ")}.`}
+        </p>
+      </section>
+
+      {/* Kursarten */}
+      <section className={`${CARD} space-y-3`}>
+        <h2 className="font-semibold text-azure-800">Kursarten</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[52rem] text-left text-sm">
+            <thead className="border-b border-brand-200 text-xs text-brand-700">
+              <tr>
+                <th className="py-2 pr-2 font-medium">Kursart</th>
+                <th className="w-24 py-2 pr-2 font-medium">Kurse min. (schlechtes Jahr)</th>
+                <th className="w-24 py-2 pr-2 font-medium">Kurse max. (gutes Jahr)</th>
+                <th className="w-24 py-2 pr-2 font-medium">Ø Teilnehmer je Kurs</th>
                 <th className="w-24 py-2 pr-2 font-medium">Lehrkraft € / Std.</th>
-                <th className="w-20 py-2 pr-2 font-medium">Std. / Monat</th>
-                <th className="w-20 py-2 pr-2 font-medium">Teilnehmer</th>
-                <th className="w-20 py-2 pr-2 font-medium">davon Förder&shy;plätze</th>
-                <th className="py-2 pr-2 text-right font-medium">Ergebnis / Monat</th>
-                <th className="py-2 pr-2 text-right font-medium">nötig</th>
-                <th className="py-2 pr-2 text-right font-medium">Preis nötig</th>
-                <th className="py-2 pr-2 text-right font-medium" title="Zusätzliche zahlende Teilnehmer allein in diesem Kurs, die das Minus insgesamt ausgleichen">
-                  Ausgleich hier
-                </th>
-                <th className="py-2" />
+                <th className="w-24 py-2 pr-2 font-medium">Std. / Woche je Kurs</th>
+                <th className="w-24 py-2 pr-2 font-medium">Preis aktuell (optional)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-100">
-              {result.courses.map((c, index) => {
-                const lc = c.courseId ? liveById.get(c.courseId) : undefined;
-                const after = c.marginCents - c.fixedShareCents;
+              {COURSE_KINDS.map((kind) => {
+                const k = input.kinds[kind];
+                const res = result.kinds[kind];
+                const name = COURSE_KIND_LABELS[kind];
                 return (
-                  <tr key={`${c.courseId ?? "plan"}-${index}`} className={c.active ? "" : "opacity-50"}>
+                  <tr key={kind}>
                     <td className="py-2 pr-2 align-top">
-                      <input
-                        type="checkbox"
-                        checked={c.active}
-                        onChange={(e) => updateCourse(index, { active: e.target.checked })}
-                        aria-label={`${c.title} in die Rechnung einbeziehen`}
-                        className="mt-1 h-4 w-4"
+                      <p className="font-medium text-brand-900">{name}</p>
+                      <p className="text-xs text-brand-600">{KIND_HINTS[kind]}</p>
+                    </td>
+                    <td className="py-2 pr-2 align-top">
+                      <NumberField
+                        label={`${name}: Kurse im schlechten Jahr`}
+                        value={k.coursesMin}
+                        onChange={(v) => {
+                          const min = Math.round(v);
+                          updateKind(kind, { coursesMin: min, coursesMax: Math.max(min, k.coursesMax) });
+                        }}
                       />
                     </td>
                     <td className="py-2 pr-2 align-top">
-                      {c.courseId ? (
-                        <>
-                          <p className="font-medium text-brand-900">{c.title}</p>
-                          <p className="text-xs text-brand-600">
-                            {lc?.teacher}
-                            {lc?.hidden && " · versteckt"}
-                            {c.maxParticipants != null && ` · höchstens ${c.maxParticipants}`}
-                          </p>
-                        </>
-                      ) : (
-                        <input
-                          type="text"
-                          value={c.title}
-                          placeholder="Geplanter Kurs"
-                          aria-label="Name des geplanten Kurses"
-                          onChange={(e) => updateCourse(index, { title: e.target.value })}
-                          className="w-full border border-brand-300 bg-white px-2 py-1 text-sm"
-                        />
-                      )}
-                      {!c.courseId && (
-                        <label className="mt-1 flex items-center gap-1 text-xs text-brand-700">
-                          <input
-                            type="checkbox"
-                            checked={c.family}
-                            onChange={(e) => updateCourse(index, { family: e.target.checked })}
-                          />
-                          Familienpreis
-                        </label>
-                      )}
+                      <NumberField
+                        label={`${name}: Kurse im guten Jahr`}
+                        value={k.coursesMax}
+                        onChange={(v) => {
+                          const max = Math.round(v);
+                          updateKind(kind, { coursesMax: max, coursesMin: Math.min(max, k.coursesMin) });
+                        }}
+                      />
                     </td>
                     <td className="py-2 pr-2 align-top">
-                      {c.family ? (
-                        <p className="py-1 text-right text-sm tabular-nums" title="Durchschnitt nach Familienmix (unten)">
-                          Ø {euro(familyAvg.perPlaceCents)}
-                        </p>
+                      {kind === "private" ? (
+                        <p className="py-1 text-right text-sm tabular-nums">1</p>
                       ) : (
                         <NumberField
-                          label={`Preis pro Platz in Euro: ${c.title}`}
-                          value={c.priceCents}
+                          label={`${name}: durchschnittliche Teilnehmer pro Kurs`}
+                          value={Math.round(k.participants * 100)}
                           scale={100}
-                          onChange={(v) => updateCourse(index, { priceCents: v })}
+                          onChange={(v) =>
+                            updateKind(kind, {
+                              participants: kind === "quran" ? Math.min(QURAN_MAX_PARTICIPANTS, v / 100) : v / 100,
+                            })
+                          }
                         />
                       )}
-                      {lc && !c.family && lc.priceCents !== c.priceCents && (
-                        <p className="text-right text-xs text-brand-500">aktuell {euro(lc.priceCents)}</p>
+                      {kind === "quran" && (
+                        <p className={`text-right text-xs ${res.capped ? "text-red-800" : "text-brand-500"}`}>
+                          höchstens {QURAN_MAX_PARTICIPANTS}
+                        </p>
                       )}
                     </td>
                     <td className="py-2 pr-2 align-top">
                       <NumberField
-                        label={`Stundensatz der Lehrkraft in Euro: ${c.title}`}
-                        value={c.teacherRateCents}
+                        label={`${name}: Stundensatz der Lehrkraft in Euro`}
+                        value={k.teacherRateCents}
                         scale={100}
-                        onChange={(v) => updateCourse(index, { teacherRateCents: v })}
+                        onChange={(v) => updateKind(kind, { teacherRateCents: v })}
                       />
                     </td>
                     <td className="py-2 pr-2 align-top">
                       <NumberField
-                        label={`Unterrichtsstunden pro Monat: ${c.title}`}
-                        value={Math.round(c.hoursPerMonth * 100)}
+                        label={`${name}: Unterrichtsstunden pro Woche je Kurs`}
+                        value={Math.round(k.hoursPerWeek * 100)}
                         scale={100}
-                        onChange={(v) => updateCourse(index, { hoursPerMonth: v / 100 })}
+                        onChange={(v) => updateKind(kind, { hoursPerWeek: Math.min(168, v / 100) })}
                       />
-                      {lc && lc.hoursPerMonth !== c.hoursPerMonth && (
-                        <p className="text-right text-xs text-brand-500">Plan {String(lc.hoursPerMonth).replace(".", ",")}</p>
-                      )}
+                      <p className="text-right text-xs text-brand-500">{decimal(res.hoursPerMonth)} / Monat</p>
                     </td>
                     <td className="py-2 pr-2 align-top">
                       <NumberField
-                        label={`Geplante Teilnehmer: ${c.title}`}
-                        value={c.participants}
-                        onChange={(v) => updateCourse(index, { participants: Math.round(v) })}
+                        label={`${name}: aktueller Preis pro Platz und Monat in Euro`}
+                        value={k.currentPriceCents}
+                        scale={100}
+                        placeholder="–"
+                        onChange={(v) => updateKind(kind, { currentPriceCents: v })}
+                        onClear={() => updateKind(kind, { currentPriceCents: null })}
                       />
-                      {lc && <p className="text-right text-xs text-brand-500">aktuell {lc.participants}</p>}
-                    </td>
-                    <td className="py-2 pr-2 align-top">
-                      <NumberField
-                        label={`Davon Plätze aus dem Fördertopf: ${c.title}`}
-                        value={c.fundedPlaces}
-                        onChange={(v) => updateCourse(index, { fundedPlaces: Math.round(v) })}
-                      />
-                      {lc && lc.fundedPlaces > 0 && (
-                        <p className="text-right text-xs text-brand-500">aktuell {lc.fundedPlaces}</p>
-                      )}
-                    </td>
-                    <td
-                      className={`py-2 pr-2 text-right align-top font-medium tabular-nums ${after >= 0 ? "text-green-800" : "text-red-800"}`}
-                      title={`Einnahmen ${euro(c.revenueCents)} − Gebühren ${euro(c.feesCents)} − Lehrkraft ${euro(c.teacherCostCents)} − Fixkostenanteil ${euro(c.fixedShareCents)}`}
-                    >
-                      {euro(after, 0)}
-                      <span className="block text-xs font-normal text-brand-600">ohne Fixk. {euro(c.marginCents, 0)}</span>
-                    </td>
-                    <td className="py-2 pr-2 text-right align-top tabular-nums">
-                      {c.breakEvenFull ?? "–"}
-                      <span className="block text-xs text-brand-600">nur Lehrkr. {c.breakEvenTeacher ?? "–"}</span>
-                    </td>
-                    <td className="py-2 pr-2 text-right align-top tabular-nums" title="Preis pro Platz, bei dem sich der Kurs mit den geplanten Teilnehmern trägt (inkl. Fixkostenanteil)">
-                      {c.priceNeededCents != null ? euro(c.priceNeededCents) : "–"}
-                    </td>
-                    <td className="py-2 pr-2 text-right align-top tabular-nums">
-                      {c.extraToBalance != null ? `+${c.extraToBalance}` : "–"}
-                      {c.extraToBalance != null && (
-                        <span className="block text-xs text-brand-600">
-                          {c.maxParticipants != null && c.participants + c.extraToBalance > c.maxParticipants
-                            ? "über Höchstzahl"
-                            : `dann ${c.participants + c.extraToBalance}`}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 text-right align-top">
-                      {!c.courseId && (
-                        <button
-                          type="button"
-                          onClick={() => update({ courses: input.courses.filter((_, i) => i !== index) })}
-                          className={ROW_ACTION_DANGER}
-                          aria-label="Geplanten Kurs entfernen"
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
-                      )}
                     </td>
                   </tr>
                 );
@@ -468,153 +449,70 @@ export function Calculator({
             </tbody>
           </table>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            update({
-              courses: [
-                ...input.courses,
-                {
-                  courseId: null,
-                  title: "",
-                  family: false,
-                  priceCents: 0,
-                  teacherRateCents: 0,
-                  hoursPerMonth: 0,
-                  participants: 0,
-                  fundedPlaces: 0,
-                  maxParticipants: null,
-                  active: true,
-                },
-              ],
-            })
-          }
-          className="text-sm font-medium text-azure-800 underline underline-offset-2"
-        >
-          Geplanten Kurs hinzufügen
-        </button>
         <p className="text-xs text-brand-600">
-          „nötig“: Teilnehmer (inklusive Förderplätze), ab denen der Kurs Lehrkraft und seinen gleichen Anteil an den
-          Fixkosten deckt. „Preis nötig“: Preis pro Platz, bei dem das mit den geplanten Teilnehmern klappt.
+          Stunden pro Monat = Stunden pro Woche × {decimal(WEEKS_PER_MONTH)} (52 Wochen / 12 Monate). Preis nötig =
+          Lehrkraft je Kurs ÷ Teilnehmer + Fixkostenanteil je Platz, dazu die Zahlungsgebühren. Der Fixkostenanteil sind
+          die Fixkosten nach Abzug der Förderung, verteilt auf alle zahlenden Plätze des jeweiligen Jahres.
         </p>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Familienpreis */}
-        <section className={`${CARD} space-y-3`}>
-          <h2 className="font-semibold text-azure-800">Familienpreis</h2>
-          <div>
-            <p className="text-sm text-brand-800">Betrag pro Platz einer Familie (Euro)</p>
-            <div className="mt-1 grid grid-cols-4 gap-2 text-xs text-brand-700">
-              {(["1. Platz", "2. Platz", "3. Platz", "ab 4."] as const).map((label, i) => (
-                <label key={label} className="space-y-1">
-                  <span>{label}</span>
-                  <NumberField
-                    label={`Familienpreis ${label}`}
-                    value={input.familyTierCents[i]}
-                    scale={100}
-                    onChange={(v) => {
-                      const next = [...input.familyTierCents] as CalcInput["familyTierCents"];
-                      next[i] = v;
-                      update({ familyTierCents: next });
-                    }}
-                  />
-                </label>
-              ))}
-            </div>
-            <p className="mt-1 text-xs text-brand-600">
-              Familie zahlt: 1 Kind {euro(familyTotal(input.familyTierCents, 1), 0)}, 2 Kinder{" "}
-              {euro(familyTotal(input.familyTierCents, 2), 0)}, 3 Kinder {euro(familyTotal(input.familyTierCents, 3), 0)}.
-              {liveTiers && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    onClick={() => update({ familyTierCents: liveTiers })}
-                    className="font-medium text-azure-800 underline"
-                  >
-                    Staffel aus Stripe übernehmen
-                  </button>
-                </>
-              )}
-            </p>
-          </div>
-          <div>
-            <p className="text-sm text-brand-800">Familienmix: Anteil der Familien (Prozent)</p>
-            <div className="mt-1 grid grid-cols-3 gap-2 text-xs text-brand-700">
-              {(["mit 1 Kind", "mit 2 Kindern", "mit 3+ Kindern"] as const).map((label, i) => (
-                <label key={label} className="space-y-1">
-                  <span>{label}</span>
-                  <NumberField
-                    label={`Familien ${label} in Prozent`}
-                    value={input.familyMix[i]}
-                    onChange={(v) => {
-                      const next = [...input.familyMix] as CalcInput["familyMix"];
-                      next[i] = Math.min(100, v);
-                      update({ familyMix: next });
-                    }}
-                  />
-                </label>
-              ))}
-            </div>
-            <p className="mt-2 text-sm text-brand-900">
-              Ø Einnahme pro Kinderplatz: <strong>{euro(familyAvg.perPlaceCents)}</strong> (
-              {String(Math.round(familyAvg.placesPerPayment * 10) / 10).replace(".", ",")} Plätze pro Familie)
-            </p>
-            <p className="text-xs text-brand-600">
-              Vereinfacht: Jede Familie hat alle Kinder in Kinderkursen mit Familienpreis; ein Kind in zwei Kursen zählt
-              wie zwei Kinder.
-            </p>
-          </div>
-        </section>
-
-        {/* Fixkosten, Gebuehren, Foerderung */}
-        <section className={`${CARD} space-y-4`}>
-          <div className="space-y-2">
-            <h2 className="font-semibold text-azure-800">Fixkosten pro Monat</h2>
-            {input.fixedCosts.map((f, index) => (
-              <div key={index} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
-                <input
-                  type="text"
-                  value={f.label}
-                  placeholder="z. B. Hosting, Zoom, Betreuung"
-                  aria-label="Bezeichnung der Fixkosten"
-                  onChange={(e) =>
-                    update({ fixedCosts: input.fixedCosts.map((x, i) => (i === index ? { ...x, label: e.target.value } : x)) })
-                  }
-                  className="min-w-0 border border-brand-300 bg-white px-2 py-1 text-sm"
-                />
-                <NumberField
-                  label={`Betrag in Euro: ${f.label}`}
-                  value={f.cents}
-                  scale={100}
-                  onChange={(v) =>
-                    update({ fixedCosts: input.fixedCosts.map((x, i) => (i === index ? { ...x, cents: v } : x)) })
-                  }
-                />
-                <button
-                  type="button"
-                  onClick={() => update({ fixedCosts: input.fixedCosts.filter((_, i) => i !== index) })}
-                  className={ROW_ACTION_DANGER}
-                  aria-label={`Fixkosten ${f.label} entfernen`}
-                >
-                  <TrashIcon className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-            <div className="flex items-center justify-between text-sm">
+        {/* Fixkosten */}
+        <section className={`${CARD} space-y-2`}>
+          <h2 className="font-semibold text-azure-800">Fixkosten</h2>
+          {input.fixedCosts.map((f, index) => (
+            <div key={index} className="grid grid-cols-[1fr_6rem_7rem_auto] items-center gap-2">
+              <input
+                type="text"
+                value={f.label}
+                placeholder="Wofür? z. B. Zoom, Domain"
+                aria-label="Bezeichnung der Fixkosten"
+                onChange={(e) => updateFixed(index, { label: e.target.value })}
+                className="min-w-0 border border-brand-300 bg-white px-2 py-1 text-sm"
+              />
+              <NumberField
+                label={`Betrag in Euro: ${f.label}`}
+                value={f.cents}
+                scale={100}
+                onChange={(v) => updateFixed(index, { cents: v })}
+              />
+              <select
+                value={f.interval}
+                aria-label={`Intervall: ${f.label}`}
+                onChange={(e) => updateFixed(index, { interval: e.target.value === "year" ? "year" : "month" })}
+                className="border border-brand-300 bg-white px-2 py-1 text-sm"
+              >
+                <option value="month">monatlich</option>
+                <option value="year">jährlich</option>
+              </select>
               <button
                 type="button"
-                onClick={() => update({ fixedCosts: [...input.fixedCosts, { label: "", cents: 0 }] })}
-                className="font-medium text-azure-800 underline underline-offset-2"
+                onClick={() => update({ fixedCosts: input.fixedCosts.filter((_, i) => i !== index) })}
+                className={ROW_ACTION_DANGER}
+                aria-label={`Fixkosten ${f.label} entfernen`}
               >
-                Posten hinzufügen
+                <TrashIcon className="h-4 w-4" />
               </button>
-              <span className="tabular-nums text-brand-900">Summe {euro(result.fixedCostCents)}</span>
             </div>
+          ))}
+          <div className="flex items-center justify-between text-sm">
+            <button
+              type="button"
+              onClick={() => update({ fixedCosts: [...input.fixedCosts, { label: "", cents: 0, interval: "month" }] })}
+              className="font-medium text-azure-800 underline underline-offset-2"
+            >
+              Posten hinzufügen
+            </button>
+            <span className="tabular-nums text-brand-900">
+              Summe {euro(result.fixedCostCents)} / Monat ({euro(result.fixedCostCents * 12, 0)} / Jahr)
+            </span>
           </div>
+          <p className="text-xs text-brand-600">Jährliche Beträge werden durch 12 geteilt.</p>
+        </section>
 
-          <div className="space-y-2 border-t border-brand-200 pt-3">
+        {/* Gebuehren, Foerderung */}
+        <section className={`${CARD} space-y-4`}>
+          <div className="space-y-2">
             <h2 className="font-semibold text-azure-800">Zahlungsgebühren</h2>
             <div className="grid grid-cols-2 gap-2 text-xs text-brand-700">
               <label className="space-y-1">
@@ -623,7 +521,7 @@ export function Calculator({
                   label="Gebühr in Prozent"
                   value={Math.round(input.feePercent * 100)}
                   scale={100}
-                  onChange={(v) => update({ feePercent: v / 100 })}
+                  onChange={(v) => update({ feePercent: Math.min(100, v / 100) })}
                 />
               </label>
               <label className="space-y-1">
@@ -636,14 +534,18 @@ export function Calculator({
                 />
               </label>
             </div>
-            <p className="text-xs text-brand-600">Laut Stripe-Preisliste für die meistgenutzte Zahlungsart eintragen.</p>
+            <p className="text-xs text-brand-600">
+              Laut Stripe-Preisliste für die meistgenutzte Zahlungsart eintragen. Gerechnet wird mit einer Zahlung pro
+              Platz und Monat.
+            </p>
           </div>
 
           <div className="space-y-2 border-t border-brand-200 pt-3">
             <h2 className="font-semibold text-azure-800">Förderung pro Monat</h2>
             <p className="text-xs text-brand-600">
               Lieber zurückhaltend schätzen. Aktuell laufen Fördermitgliedschaften über {euro(liveFunding.supportCents)}{" "}
-              und Sadaqa-Plätze über {euro(liveFunding.sadaqaCents)} im Monat.
+              und Sadaqa-Plätze über {euro(liveFunding.sadaqaCents)} im Monat. Die Förderung senkt die Fixkosten, die
+              auf die Plätze umgelegt werden.
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs text-brand-700">
               <label className="space-y-1">
@@ -665,13 +567,16 @@ export function Calculator({
                 />
               </label>
             </div>
-            <button
-              type="button"
-              onClick={() => update({ supportCents: liveFunding.supportCents, sadaqaCents: liveFunding.sadaqaCents })}
-              className="text-sm font-medium text-azure-800 underline underline-offset-2"
-            >
-              Aktuellen Stand übernehmen
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <button
+                type="button"
+                onClick={() => update({ supportCents: liveFunding.supportCents, sadaqaCents: liveFunding.sadaqaCents })}
+                className="font-medium text-azure-800 underline underline-offset-2"
+              >
+                Aktuellen Stand übernehmen
+              </button>
+              <span className="tabular-nums text-brand-900">nach Gebühren {euro(result.fundingCents)}</span>
+            </div>
           </div>
         </section>
       </div>
@@ -694,7 +599,7 @@ export function Calculator({
         </button>
         <button
           type="button"
-          onClick={() => downloadCsv(input)}
+          onClick={() => downloadCsv(input, result)}
           className="border border-brand-300 bg-white px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50"
         >
           Als Excel-Tabelle (CSV)

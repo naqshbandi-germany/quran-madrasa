@@ -4,36 +4,34 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { auth } from "@/auth";
+import { QURAN_MAX_PARTICIPANTS, type CalcInput } from "@/lib/calculation";
 import { prisma } from "@/lib/prisma";
 
 const cents = z.number().int().min(0).max(100_000_000);
-const count = z.number().int().min(0).max(10_000);
+
+const kind = z.object({
+  coursesMin: z.number().int().min(0).max(10_000),
+  coursesMax: z.number().int().min(0).max(10_000),
+  participants: z.number().min(0).max(10_000),
+  teacherRateCents: cents,
+  hoursPerWeek: z.number().min(0).max(168),
+  currentPriceCents: cents.nullable(),
+});
 
 const schema = z.object({
-  courses: z
-    .array(
-      z.object({
-        courseId: z.string().max(40).nullable(),
-        title: z.string().trim().max(200),
-        family: z.boolean(),
-        priceCents: cents,
-        teacherRateCents: cents,
-        hoursPerMonth: z.number().min(0).max(1000),
-        participants: count,
-        fundedPlaces: count,
-        maxParticipants: count.nullable(),
-        active: z.boolean(),
-      }),
-    )
-    .max(200),
-  fixedCosts: z.array(z.object({ label: z.string().trim().max(200), cents })).max(100),
+  kinds: z.object({
+    quran: kind.extend({ participants: z.number().min(0).max(QURAN_MAX_PARTICIPANTS) }),
+    knowledge: kind,
+    private: kind.extend({ participants: z.literal(1) }),
+  }),
+  fixedCosts: z
+    .array(z.object({ label: z.string().trim().max(200), cents, interval: z.enum(["month", "year"]) }))
+    .max(100),
   feePercent: z.number().min(0).max(100),
   feeFixedCents: cents,
-  familyTierCents: z.tuple([cents, cents, cents, cents]),
-  familyMix: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100), z.number().min(0).max(100)]),
   supportCents: cents,
   sadaqaCents: cents,
-});
+}) satisfies z.ZodType<CalcInput>;
 
 export type SaveCalculationResult = { ok: boolean; message: string };
 
