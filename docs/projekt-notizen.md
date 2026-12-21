@@ -91,13 +91,17 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   gleichem Betrag, ohne anteilige Rechnung); wechselt nur ein Geschwisterkind, bleibt das Abo und bekommt die
   Markierung `places=db` (Plätze stehen dann wie beim Familien-Abo in der DB, `src/lib/subscription-places.ts`).
   Unterschiedliche Preise sind gesperrt, bis die Projektleitung das regelt.
-- **Kurs auflösen:** Einstellungen → „Kurs auflösen“: Zielkurs für alle oder je Teilnehmer; wer nicht
-  übernommen wird, wird erst nach Eintippen seines Namens ausgetragen (Abo gekündigt bzw. verkleinert).
-  Danach Entwurf, Terminserien beendet, kommende Stunden samt Zoom-Meetings entfernt; Kurs bleibt erhalten.
-  Offene Einladungen (noch nicht angemeldet) werden mit übernommen oder verfallen gelassen: Übernommene
-  bekommen einen neuen Link (14 Tage gültig, alter Link ungültig) und die Mail `invitation_moved`; ein
-  Förderplatz zieht mit. Links ohne E-Mail-Adresse erscheinen nur auf der Seite (nie in der URL).
-  Probestunden-Gäste ohne Einladung bleiben beim alten Kurs.
+- **Kurs auflösen (in Schritten):** Einstellungen → „Kurs auflösen“. Teilnehmer, offene Einladungen und
+  Probestunden-Gäste (letzte 60 Tage, noch nicht eingeladen) anhaken, Zielkurs wählen, „übernehmen“ – beliebig oft,
+  die Liste wird jeweils kürzer. Teilnehmer werden umgebucht (gleiche Regeln wie beim Umbuchen, gleicher Preis).
+  Eingeladene und Gäste haben noch kein Abo: Für sie genügt ein veröffentlichter Quran-Kurs mit passender
+  Zielgruppe, der Preis darf abweichen (außer bei einem Förderplatz). Übernommene Einladungen bekommen einen neuen
+  Link (14 Tage, alter ungültig) und die Mail `invitation_moved`, ein Förderplatz zieht mit; Gäste bekommen die
+  normale Kurseinladung. Links ohne E-Mail-Adresse erscheinen nur auf der Seite (nie in der URL). Die Seite zeigt
+  auch, warum ein Kurs nicht als Ziel in Frage kommt (z. B. „anderer Preis“). Zum Schluss „Kurs auflösen“: Wer noch
+  eingeschrieben ist, wird erst nach Eintippen seines Namens ausgetragen (Abo gekündigt bzw. verkleinert), übrige
+  Einladungen verfallen, übrige Gäste bleiben ohne Mail beim alten Kurs. Danach Entwurf, Terminserien beendet,
+  kommende Stunden samt Zoom-Meetings entfernt; der Kurs bleibt mit Verlauf erhalten.
 - **Feedback zur Stunde:** Etwa 30 Min. nach Ende einer `ClassSession` per Mail an die Teilnehmer
   (nicht an als abwesend Eingetragene, höchstens einmal pro Woche), persönlicher Link ohne Konto,
   eine Woche gültig. Zwei Sterne (Inhalt/Technik), Details optional, jede Antwort wird sofort

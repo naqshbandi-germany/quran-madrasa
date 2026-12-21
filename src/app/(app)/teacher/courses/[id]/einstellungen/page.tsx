@@ -259,9 +259,9 @@ export default async function CourseSettingsPage({
           Kurs auflösen
         </h2>
         <p className="text-sm text-brand-700">
-          Die Teilnehmer ({enrolled}) wechseln in andere Quran-Kurse mit gleicher Zielgruppe und gleichem Preis, gesammelt
-          oder einzeln; jeder bekommt eine E-Mail. Wer nicht übernommen wird, wird nach ausdrücklicher Bestätigung
-          ausgetragen. Danach steht der Kurs auf Entwurf und die kommenden Stunden entfallen.
+          Teilnehmer ({enrolled}), Eingeladene und Probestunden-Gäste wechseln in Schritten in andere Quran-Kurse
+          (anhaken, Zielkurs wählen, übernehmen); jeder bekommt eine E-Mail. Wer am Ende noch eingeschrieben ist, wird
+          nach ausdrücklicher Bestätigung ausgetragen. Danach steht der Kurs auf Entwurf und die kommenden Stunden entfallen.
         </p>
         <Link href={`/teacher/courses/${course.id}/aufloesen`} className="inline-block text-sm font-medium text-red-800 underline">
           Kurs auflösen …

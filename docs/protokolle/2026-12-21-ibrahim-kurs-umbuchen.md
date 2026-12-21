@@ -11,6 +11,10 @@
 
 - Nachtrag (Branch `feature/aufloesen-einladungen`): Beim Auflösen werden offene Einladungen mit in den
   Zielkurs übernommen (neuer Link per Mail) oder verfallen gelassen. Lokal getestet.
+- Nachtrag 2 (Branch `feature/aufloesen-probestunden`, auf Wunsch von Ibrahim): Auflösen in Schritten (anhaken,
+  Zielkurs, übernehmen, wiederholen; am Ende auflösen mit Namensabfrage). Probestunden-Gäste werden mit
+  angeboten. Für Eingeladene und Gäste darf der Zielkurs einen anderen Preis haben. Anlass: Testgruppe 2 hatte
+  nur Probestunden-Gäste, und Testgruppe 1 erschien wegen anderen Preises nicht als Ziel.
 
 ## Entschieden
 - Siehe `docs/entscheidungen.md` (21.12.).
