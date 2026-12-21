@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 
 import { courseItem, sadaqaOf } from "@/lib/fund";
 import { sendEnrollmentConfirmation } from "@/lib/notification-email";
+import { placesManagedInDb } from "@/lib/subscription-places";
 import { syncSupportMembership } from "@/lib/support-membership";
 import { recordEvent } from "@/lib/notifications";
 import { callName, fullName } from "@/lib/names";
@@ -116,10 +117,11 @@ export async function syncSubscription(subscription: Stripe.Subscription) {
 
   if (data.status !== "ACTIVE") return;
 
-  // Familien-Abo: Teilnehmer aus den Metadaten nur bei der ersten Anmeldung einschreiben.
+  // Familien-Abo (und Abo mit umgebuchten Geschwistern, places=db): Teilnehmer aus den Metadaten
+  // nur bei der ersten Anmeldung einschreiben.
   // Danach verwaltet die Website die Plaetze selbst (Dazubuchen, Austragen); sonst kaemen
   // ausgetragene Teilnehmer beim naechsten Stripe-Ereignis wieder zurueck.
-  if (family && (await prisma.enrollment.count({ where: { subscriptionId: saved.id } })) > 0) return;
+  if (placesManagedInDb(subscription.metadata) && (await prisma.enrollment.count({ where: { subscriptionId: saved.id } })) > 0) return;
 
   let participantIds = (subscription.metadata.participantIds ?? "")
     .split(",")

@@ -15,6 +15,7 @@ import { EMAIL_FROM, deliverEmail } from "@/lib/resend";
 import { buildEmail } from "@/lib/email-templates";
 import { courseItem } from "@/lib/fund";
 import { getStripe } from "@/lib/stripe";
+import { placesManagedInDb } from "@/lib/subscription-places";
 import { retrieveSubscriptionIfPresent } from "@/lib/stripe-subscription";
 import { enrolledEmails } from "@/lib/waitlist-cleanup";
 
@@ -208,7 +209,8 @@ export async function removeParticipantFromCourse(enrollmentId: string): Promise
           .filter((id) => id && id !== enrollment.participantId);
         // Familien-Abo: Die Plaetze stehen in der Datenbank (auch in anderen Kursen), die
         // Metadaten nennen nur die erste Anmeldung.
-        const family = enrollment.subscription.family;
+        // Ebenso nach dem Umbuchen einzelner Teilnehmer in einen anderen Kurs (subscription-places.ts).
+        const family = enrollment.subscription.family || placesManagedInDb(sub.metadata);
         const quantity = family
           ? await prisma.enrollment.count({ where: { subscriptionId: enrollment.subscription.id } })
           : (item?.quantity ?? 1);

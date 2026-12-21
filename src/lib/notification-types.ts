@@ -7,6 +7,7 @@ export const NOTIFICATION_TYPES = [
   "SUBSCRIPTION_CANCELED",
   "SUBSCRIPTION_ENDED",
   "ENROLLMENT_REMOVED",
+  "ENROLLMENT_MOVED",
   "READING_SAMPLE_UPLOADED",
   "WAITLIST_JOINED",
   "PAYMENT_FAILED",
@@ -45,6 +46,12 @@ export const NOTIFICATION_TYPE_INFO: Record<
     description: "Ein Admin hat einen Teilnehmer ausgetragen oder sein Konto gelöscht.",
     audience: "course",
     emailByDefault: false,
+  },
+  ENROLLMENT_MOVED: {
+    label: "Teilnehmer umgebucht",
+    description: "Ein Teilnehmer wurde aus einem anderen Kurs in diesen Kurs umgebucht oder aus diesem Kurs in einen anderen.",
+    audience: "course",
+    emailByDefault: true,
   },
   READING_SAMPLE_UPLOADED: {
     label: "Hörprobe hochgeladen",
@@ -94,6 +101,10 @@ export type EventData = {
   ownerEmail?: string;
   periodEnd?: string;
   note?: string;
+  // Umbuchen: bisheriger und neuer Kurs (Titel); direction sagt, aus wessen Sicht berichtet wird.
+  fromCourse?: string;
+  toCourse?: string;
+  direction?: "in" | "out";
   // Hoerprobe eines Probestunden-Gastes (ohne Konto)
   trial?: boolean;
   // Beginn der Probestunde (ISO), damit der Link zu "Termine" auch danach stimmt
@@ -159,6 +170,20 @@ export function describeEvent(type: NotificationTypeKey, data: EventData): { tit
         title: `Ausgetragen: ${data.course ?? "Kurs"}`,
         detail: `${names(data)}${account(data)} ${plural(data, "ist", "sind")} nicht mehr im Kurs ${course} eingeschrieben.`,
       };
+    case "ENROLLMENT_MOVED":
+      return data.direction === "out"
+        ? {
+            title: `Umgebucht: ${data.fromCourse ?? data.course ?? "Kurs"}`,
+            detail: `${names(data)}${account(data)} ${plural(data, "wurde", "wurden")} aus ${course} in den Kurs „${
+              data.toCourse ?? "?"
+            }“ umgebucht.`,
+          }
+        : {
+            title: `Neu im Kurs (umgebucht): ${data.toCourse ?? data.course ?? "Kurs"}`,
+            detail: `${names(data)}${account(data)} ${plural(data, "wurde", "wurden")} aus dem Kurs „${
+              data.fromCourse ?? "?"
+            }“ in ${course} umgebucht.`,
+          };
     case "READING_SAMPLE_UPLOADED":
       return {
         title: data.trial
@@ -223,7 +248,7 @@ export function eventHref(
     return `/teacher/courses/${courseId}/sitzungen/${data.sessionId}#feedback`;
   }
   if (type === "WAITLIST_JOINED") return `/teacher/courses/${courseId}#warteliste`;
-  if (participantId && (type === "ENROLLMENT_CREATED" || type === "SUBSCRIPTION_CANCELED")) {
+  if (participantId && (type === "ENROLLMENT_CREATED" || type === "SUBSCRIPTION_CANCELED" || type === "ENROLLMENT_MOVED")) {
     return studentHref(participantId);
   }
   return `/teacher/courses/${courseId}`;

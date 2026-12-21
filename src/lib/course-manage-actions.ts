@@ -11,7 +11,7 @@ import { validateParticipant } from "@/lib/participant-rules";
 import { audienceKey, isStage, parseAudience, retitle, STAGE_LABELS, type Stage } from "@/lib/course-stage";
 import { sendCoursePromotedNotice } from "@/lib/notification-email";
 import { prisma } from "@/lib/prisma";
-import { removeUpcomingSeriesSessions } from "@/lib/series";
+import { endCourseSeries } from "@/lib/series";
 import { deleteZoomMeeting } from "@/lib/zoom";
 
 // Aktionen der Kursverwaltung (Reiter Teilnehmer, Nachrichten, Einstellungen). Lehrkraefte
@@ -127,26 +127,7 @@ export async function promoteCourse(formData: FormData) {
   const audience = audienceKey(course.ageGroups);
   const title = retitle(course.title, { stage: course.quranStage, audience }, { stage, audience });
 
-  let removed = 0;
-  if (restart) {
-    const seriesList = await prisma.sessionSeries.findMany({
-      where: { courseId: course.id },
-      include: { sessions: { where: { startsAt: { lte: new Date() } }, select: { id: true } } },
-    });
-    for (const series of seriesList) {
-      removed += await removeUpcomingSeriesSessions(series.id);
-      if (series.sessions.length > 0) {
-        const today = new Date();
-        await prisma.sessionSeries.update({
-          where: { id: series.id },
-          data: { lastDate: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) },
-        });
-        await prisma.scheduleSlot.deleteMany({ where: { seriesId: series.id } });
-      } else {
-        await prisma.sessionSeries.delete({ where: { id: series.id } });
-      }
-    }
-  }
+  const removed = restart ? await endCourseSeries(course.id) : 0;
 
   await prisma.course.update({
     where: { id: course.id },

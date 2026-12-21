@@ -25,8 +25,15 @@ function progressLine(s: ProgressSummary | undefined) {
 }
 
 // Reiter "Teilnehmer": eingeschriebene Teilnehmer, Einladen und Warteliste.
-export default async function CourseParticipantsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CourseParticipantsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ hinweis?: string }>;
+}) {
   const { id } = await params;
+  const { hinweis } = await searchParams;
   const { course, session } = await requireManagedCourse(id);
   const { timeZone } = await resolveViewTimeZone(session.user.id);
 
@@ -64,10 +71,16 @@ export default async function CourseParticipantsPage({ params }: { params: Promi
     progress: progressLine(progress.get(participant.id)),
     profileHref: `/teacher/schueler/${participant.id}`,
     messageHref: `/teacher/courses/${course.id}/nachrichten?an=${participant.id}`,
+    moveHref: course.quranStage ? `/teacher/courses/${course.id}/umbuchen/${enrollmentId}` : undefined,
   }));
 
   return (
     <div className="space-y-8">
+      {hinweis && (
+        <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-3 text-sm text-green-900">
+          {hinweis}
+        </p>
+      )}
       <section aria-labelledby="teilnehmer" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="teilnehmer" className="font-semibold text-azure-800">
