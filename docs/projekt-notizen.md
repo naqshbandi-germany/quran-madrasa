@@ -1,6 +1,6 @@
 # Projekt-Notizen
 
-Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 11.12.2026.
+Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 21.12.2026.
 Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ändert.
 
 > **Das GitHub-Repo ist öffentlich.** Keine Passwörter, Schlüssel, Zugangscodes, E-Mail-Adressen,
@@ -32,8 +32,14 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 - Domain: `https://www.islamunterfreunden.de` (Apex leitet auf `www` weiter). App-URL, Stripe-Webhook
   und cron-job.org müssen die `www`-Adresse nutzen, Webhooks folgen keinen Weiterleitungen.
-- Datenbank: Prisma Postgres über den Vercel-Marktplatz. Eine eigene Test-DB ist nur mit Preview
-  verbunden (Variablen mit Präfix `TEST_`); bei `PREVIEW_OWN_DATABASE=1` (nur Preview) nutzen
+- Datenbank: Prisma Postgres im eigenen Prisma-Konto des Vereins (Starter-Tarif, console.prisma.io,
+  Projekt `madrasa`, Region Frankfurt), seit 21.12.2026. Vorher über den Vercel-Marktplatz im
+  Free-Tarif; dort war das Zugriffslimit erreicht und die Datenbank gesperrt. Vercel verwaltet die
+  Variablen deshalb nicht mehr selbst: `DATABASE_URL` (Production + Preview) und `TEST_DATABASE_URL`
+  (nur Preview) sind von Hand als Secret eingetragen. Neue Adresse: in der Prisma-Konsole einen
+  Connection String anlegen (Pooling aus), Variable in Vercel ersetzen, neu deployen. Umzug zwischen
+  zwei Datenbanken: `docs/wissen/datenbank-umzug.md`.
+- Test-DB: eigene Datenbank im selben Prisma-Projekt, nur Preview; bei `PREVIEW_OWN_DATABASE=1` (nur Preview) nutzen
   `src/lib/prisma.ts` und das Migrations-Skript diese statt `DATABASE_URL`
   (`scripts/database-url.mjs`). Testdaten: `npm run seed:vorschau`. Einrichtung im README unter
   „Vorschau mit eigener Datenbank“.
@@ -111,6 +117,8 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 
 ## Offene Punkte
 
+- Um den 28.12.2026: die alten Prisma-Datenbanken im Vercel-Marktplatz löschen und den Prisma-Tarif dort
+  auf Free stellen (Integration nicht deinstallieren). Lokale Dumps vom Umzug löschen.
 - Zoom-Scopes prüfen (siehe oben), danach Verschieben einer Sitzung erneut testen.
 - Lehrkräfte in Deutschland auf MEZ stellen und Stundenplan-Zeiten prüfen.
 - Kommunikationsverlauf im Schülerprofil (Kurs-Mails werden noch nicht gespeichert).
