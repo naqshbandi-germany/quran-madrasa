@@ -254,6 +254,20 @@ export default async function CourseSettingsPage({
         </section>
       )}
 
+      <section id="aufloesen" aria-labelledby="aufloesen-titel" className="space-y-3 border border-red-300 bg-white p-6">
+        <h2 id="aufloesen-titel" className="text-lg font-semibold text-red-800">
+          Kurs auflösen
+        </h2>
+        <p className="text-sm text-brand-700">
+          Die Teilnehmer ({enrolled}) wechseln in andere Quran-Kurse mit gleicher Zielgruppe und gleichem Preis, gesammelt
+          oder einzeln; jeder bekommt eine E-Mail. Wer nicht übernommen wird, wird nach ausdrücklicher Bestätigung
+          ausgetragen. Danach steht der Kurs auf Entwurf und die kommenden Stunden entfallen.
+        </p>
+        <Link href={`/teacher/courses/${course.id}/aufloesen`} className="inline-block text-sm font-medium text-red-800 underline">
+          Kurs auflösen …
+        </Link>
+      </section>
+
       <section aria-labelledby="loeschen" className="space-y-3 border border-red-300 bg-white p-6">
         <h2 id="loeschen" className="text-lg font-semibold text-red-800">
           Kurs löschen

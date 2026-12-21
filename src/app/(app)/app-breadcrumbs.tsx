@@ -50,12 +50,16 @@ function buildCrumbs(pathname: string, names: Record<string, string>): Crumb[] {
     if (prev && parts[i - 2] === "courses" && ["sitzungen", "nachrichten", "einstellungen"].includes(part)) {
       continue;
     }
+    // Umbuchen: Ordner ohne eigene Seite, der Eintrag folgt mit der Einschreibung.
+    if (prev && parts[i - 2] === "courses" && part === "umbuchen") continue;
     // Kurse, Schueler, Mediathek usw. stehen im Menue neben der Uebersicht, nicht darunter.
     if (path === "/teacher" && i < parts.length - 1) continue;
 
     let label = STATIC_LABELS[path] ?? names[path];
     if (!label && prev === "sitzungen") label = "Stunde auswerten";
     if (!label && prev === "schueler") label = "Schülerprofil";
+    if (!label && prev === "umbuchen") label = "Umbuchen";
+    if (!label && part === "aufloesen") label = "Kurs auflösen";
     if (!label && part === "leseproben") label = "Leseproben";
     if (!label && prev === "konten") label = "Konto löschen";
     if (!label && prev === "courses") label = "Kurs";

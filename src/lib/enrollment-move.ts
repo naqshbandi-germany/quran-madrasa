@@ -1,0 +1,351 @@
+import type { AgeGroup, ParticipantRelation, QuranStage } from "@prisma/client";
+import { revalidatePath } from "next/cache";
+
+import { getAppUrl } from "@/lib/app-url";
+import { capacityOf } from "@/lib/course-capacity";
+import { groupRecipients } from "@/lib/enrollment-recipients";
+import { buildEmail } from "@/lib/email-templates";
+import { courseItem } from "@/lib/fund";
+import { escapeHtml } from "@/lib/html";
+import { fullName } from "@/lib/names";
+import { recordEvent } from "@/lib/notifications";
+import { prisma } from "@/lib/prisma";
+import { deliverEmail, EMAIL_FROM } from "@/lib/resend";
+import { formatGermanDateTime } from "@/lib/schedule-time";
+import { describeSeriesForMail } from "@/lib/series";
+import { getStripe } from "@/lib/stripe";
+import { PLACES_IN_DB } from "@/lib/subscription-places";
+import { retrieveSubscriptionIfPresent } from "@/lib/stripe-subscription";
+import { teacherTimeZone } from "@/lib/time-zones";
+import { removeEnrolledFromWaitlist } from "@/lib/waitlist-cleanup";
+
+// Umbuchen: Ein Teilnehmer wechselt mit seiner Einschreibung in einen anderen Kurs (z. B. Quran
+// Level 1 -> Level 2 oder beim Aufloesen eines Kurses). Vorerst nur zwischen Quran-Kursen mit
+// gleicher Zielgruppe und gleichem Preis; das Abo laeuft unveraendert weiter (siehe
+// moveEnrollment). Verlauf (Anwesenheit, Hoerproben, Feedback) bleibt beim bisherigen Kurs.
+
+export type MoveCourse = {
+  id: string;
+  title: string;
+  quranStage: QuranStage | null;
+  ageGroups: AgeGroup[];
+  familyPricing: boolean;
+  priceCents: number;
+  stripePriceId: string | null;
+  isPublished: boolean;
+};
+
+// Zielgruppe: Kurse ohne Angabe gelten fuer alle Altersgruppen.
+function audienceOverlaps(a: AgeGroup[], b: AgeGroup[]) {
+  if (a.length === 0 || b.length === 0) return true;
+  return a.some((g) => b.includes(g));
+}
+
+// Passt der Kurs zum Alter des Teilnehmers? Kinder (unter 18) nur in Kurse fuer Kinder oder
+// Jugendliche, Erwachsene nur in Kurse fuer Jugendliche (14-22) oder Erwachsene.
+export function fitsParticipant(ageGroups: AgeGroup[], relation: ParticipantRelation) {
+  if (ageGroups.length === 0) return true;
+  return relation === "CHILD"
+    ? ageGroups.includes("KIDS") || ageGroups.includes("TEENS")
+    : ageGroups.includes("TEENS") || ageGroups.includes("ADULTS");
+}
+
+// Warum ein Kurs als Ziel nicht in Frage kommt (null = passt). Platz und bestehende Einschreibung
+// prueft moveTargets bzw. moveEnrollment.
+export function moveBlocker(source: MoveCourse, target: MoveCourse, relation?: ParticipantRelation): string | null {
+  if (source.id === target.id) return "derselbe Kurs";
+  if (!source.quranStage || !target.quranStage) return "Umbuchen geht bisher nur zwischen Quran-Kursen";
+  if (!target.isPublished) return "nicht veröffentlicht";
+  if (!audienceOverlaps(source.ageGroups, target.ageGroups)) return "andere Zielgruppe";
+  if (relation && !fitsParticipant(target.ageGroups, relation)) return "Zielgruppe passt nicht zum Alter";
+  if (source.familyPricing !== target.familyPricing) return "anderes Preismodell (Familienpreis)";
+  if (source.familyPricing) {
+    // Familienpreis: alle Kurse teilen einen gestaffelten Stripe-Preis.
+    if (source.stripePriceId !== target.stripePriceId) return "anderer Stripe-Preis";
+  } else if (source.priceCents !== target.priceCents) {
+    return "anderer Preis";
+  }
+  return null;
+}
+
+const COURSE_SELECT = {
+  id: true,
+  title: true,
+  slug: true,
+  teacherId: true,
+  quranStage: true,
+  ageGroups: true,
+  familyPricing: true,
+  priceCents: true,
+  stripePriceId: true,
+  isPublished: true,
+  isHidden: true,
+  maxParticipants: true,
+} as const;
+
+export type MoveTarget = {
+  id: string;
+  title: string;
+  ageGroups: AgeGroup[];
+  teacher: string;
+  isHidden: boolean;
+  // null = unbegrenzt
+  free: number | null;
+  times: string[];
+};
+
+// Moegliche Zielkurse fuer Teilnehmer eines Kurses: passende Quran-Kurse aller Lehrkraefte mit
+// freiem Platz. participantIds: Kurse, in denen einer davon schon ist, entfallen fuer ihn
+// (alreadyIn), der Kurs bleibt aber in der Liste (beim Aufloesen fuer die anderen).
+export async function moveTargets(source: MoveCourse) {
+  if (!source.quranStage) return [];
+  const candidates = await prisma.course.findMany({
+    where: { id: { not: source.id }, quranStage: { not: null }, isPublished: true },
+    select: {
+      ...COURSE_SELECT,
+      teacher: { select: { name: true, timeZone: true } },
+      series: { select: { title: true, weekdays: true, startTime: true, endTime: true, firstDate: true, lastDate: true } },
+      _count: { select: { enrollments: true } },
+    },
+    orderBy: [{ quranStage: "asc" }, { title: "asc" }],
+  });
+  return candidates
+    .filter((c) => moveBlocker(source, c) === null)
+    .map((c): MoveTarget => {
+      const capacity = capacityOf(c.maxParticipants, c._count.enrollments);
+      return {
+        id: c.id,
+        title: c.title,
+        ageGroups: c.ageGroups,
+        teacher: c.teacher.name,
+        isHidden: c.isHidden,
+        free: capacity.free,
+        times: activeSeries(c.series).map((s) => describeSeriesForMail(s, teacherTimeZone(c.teacher))),
+      };
+    })
+    .filter((t) => t.free == null || t.free > 0);
+}
+
+type SeriesLike = {
+  title: string;
+  weekdays: Parameters<typeof describeSeriesForMail>[0]["weekdays"];
+  startTime: string;
+  endTime: string;
+  firstDate: Date | null;
+  lastDate: Date | null;
+};
+
+// Serien, die noch laufen oder noch beginnen (ohne Ende oder Ende heute/spaeter).
+function activeSeries<T extends SeriesLike>(series: T[]) {
+  const today = new Date(new Date().toISOString().slice(0, 10));
+  return series.filter((s) => s.weekdays.length > 0 && (!s.lastDate || s.lastDate >= today));
+}
+
+export type MoveResult = { ok: true; message: string } | { ok: false; message: string };
+
+// Bucht eine Einschreibung in einen anderen Kurs um. Ablauf: erst die Datenbank, dann Stripe
+// (sonst koennte ein Webhook dazwischen den Teilnehmer doppelt einschreiben); scheitert Stripe,
+// wird die Datenbank zurueckgesetzt. Danach Mail an Teilnehmer bzw. Elternteil und Ereignisse
+// fuer die Lehrkraefte. actorId: wer umbucht (dessen eigener Kurs bekommt kein Ereignis; Admins
+// sehen im Feed ohnehin alle Kurse).
+//
+// Abo (Preis ist gleich, siehe moveBlocker):
+// - Familien-Abo: Plaetze stehen in der Datenbank, in Stripe aendert sich nichts.
+// - Abo nur fuer Teilnehmer, die jetzt alle im neuen Kurs sind: Stripe-Metadaten (courseId,
+//   participantIds) und Subscription.courseId auf den neuen Kurs; hat er eine eigene Preis-ID
+//   (gleicher Betrag), wechselt die Position ohne anteilige Berechnung auf diese.
+// - Abo fuer mehrere Teilnehmer in verschiedenen Kursen (ein Geschwisterkind wechselt): Abo
+//   bleibt, wird aber als "Plaetze in der Datenbank" markiert (subscription-places.ts), damit
+//   der Webhook niemanden in den alten Kurs zurueckschreibt.
+// - Abo aus einem frueheren Stripe-Konto: nur die Datenbank (von dort kommen keine Webhooks).
+export async function moveEnrollment(input: {
+  enrollmentId: string;
+  targetCourseId: string;
+  note?: string;
+  actorId: string;
+}): Promise<MoveResult> {
+  const enrollment = await prisma.enrollment.findUnique({
+    where: { id: input.enrollmentId },
+    include: {
+      participant: { select: { id: true, name: true, muslimName: true, email: true, relation: true } },
+      user: { select: { name: true, muslimName: true, email: true } },
+      subscription: true,
+      course: { select: COURSE_SELECT },
+    },
+  });
+  if (!enrollment) return { ok: false, message: "Diese Einschreibung gibt es nicht mehr." };
+  const source = enrollment.course;
+  const target = await prisma.course.findUnique({
+    where: { id: input.targetCourseId },
+    select: { ...COURSE_SELECT, teacher: { select: { name: true, email: true, timeZone: true } } },
+  });
+  if (!target) return { ok: false, message: "Den Zielkurs gibt es nicht mehr." };
+  const who = fullName(enrollment.participant);
+
+  const blocker = moveBlocker(source, target, enrollment.participant.relation);
+  if (blocker) return { ok: false, message: `„${target.title}“ passt nicht als Ziel: ${blocker}.` };
+  const already = await prisma.enrollment.findUnique({
+    where: { participantId_courseId: { participantId: enrollment.participantId, courseId: target.id } },
+    select: { id: true },
+  });
+  if (already) return { ok: false, message: `${who} ist schon im Kurs „${target.title}“.` };
+  const capacity = capacityOf(target.maxParticipants, await prisma.enrollment.count({ where: { courseId: target.id } }));
+  if (capacity.isFull) return { ok: false, message: `Der Kurs „${target.title}“ ist voll.` };
+
+  // 1. Datenbank
+  await prisma.enrollment.update({
+    where: { id: enrollment.id },
+    // Neue Kurs-Gruppe: WhatsApp-Markierung gilt nicht mehr.
+    data: { courseId: target.id, whatsappAddedAt: null },
+  });
+
+  // 2. Stripe
+  const sub = enrollment.subscription;
+  if (sub && !sub.family) {
+    try {
+      const remote = await retrieveSubscriptionIfPresent(sub.stripeSubscriptionId);
+      if (remote && remote.status !== "canceled") {
+        const linked = await prisma.enrollment.findMany({
+          where: { subscriptionId: sub.id },
+          select: { participantId: true, courseId: true },
+          orderBy: { createdAt: "asc" },
+        });
+        const allInTarget = linked.every((e) => e.courseId === target.id);
+        const item = courseItem(remote);
+        if (allInTarget) {
+          const swapPrice = Boolean(item && target.stripePriceId && item.price.id !== target.stripePriceId);
+          await getStripe().subscriptions.update(remote.id, {
+            metadata: {
+              ...remote.metadata,
+              courseId: target.id,
+              participantIds: linked.map((e) => e.participantId).join(","),
+              // Markierung entfernen: wieder ein gewoehnliches Kurs-Abo.
+              places: "",
+            },
+            ...(swapPrice && item
+              ? { items: [{ id: item.id, price: target.stripePriceId!, quantity: item.quantity ?? 1 }] }
+              : {}),
+            proration_behavior: "none",
+          });
+          await prisma.subscription.update({ where: { id: sub.id }, data: { courseId: target.id } });
+        } else {
+          const remaining = (remote.metadata.participantIds ?? "")
+            .split(",")
+            .map((id) => id.trim())
+            .filter((id) => id && id !== enrollment.participantId);
+          await getStripe().subscriptions.update(remote.id, {
+            metadata: { ...remote.metadata, ...PLACES_IN_DB, participantIds: remaining.join(",") },
+            proration_behavior: "none",
+          });
+        }
+      }
+    } catch (err) {
+      console.error("Umbuchen: Stripe-Fehler", err);
+      await prisma.enrollment.update({
+        where: { id: enrollment.id },
+        data: { courseId: source.id, whatsappAddedAt: enrollment.whatsappAddedAt },
+      });
+      return {
+        ok: false,
+        message: `${who}: Das Abo bei Stripe konnte nicht angepasst werden. Es wurde nichts geändert.`,
+      };
+    }
+  }
+
+  await removeEnrolledFromWaitlist(target.id);
+  for (const course of [source, target]) {
+    revalidatePath(`/teacher/courses/${course.id}`, "layout");
+    revalidatePath(`/courses/${course.slug}`);
+  }
+  revalidatePath("/teacher/kurse");
+  revalidatePath("/dashboard");
+  revalidatePath("/");
+  revalidatePath("/quran");
+
+  // 3. Mail an Teilnehmer bzw. Elternteil (kommt immer, wie Kursaenderungen)
+  try {
+    const termine = await courseTimesHtml(target.id, teacherTimeZone(target.teacher));
+    const hinweis = input.note?.trim()
+      ? `<div style="margin: 24px 0; padding: 12px 16px; background: #f4f1e8; border-left: 3px solid #b8963e;"><p style="margin: 0;">${escapeHtml(
+          input.note.trim(),
+        ).replace(/\n/g, "<br>")}</p></div>`
+      : "";
+    for (const recipient of groupRecipients([enrollment])) {
+      await deliverEmail({
+        from: EMAIL_FROM,
+        to: recipient.email,
+        ...(await buildEmail(
+          "enrollment_moved",
+          {
+            name: recipient.greetingName,
+            teilnehmer: recipient.participantNames.join(", "),
+            kurs_alt: source.title,
+            kurs: target.title,
+            lehrer: target.teacher.name,
+            termine,
+            hinweis,
+            abo: sub ? "Dein Abo läuft unverändert weiter, der Preis bleibt gleich." : "",
+            link: `${getAppUrl()}/dashboard`,
+          },
+          // Eigene Vorlage der Lehrkraft des neuen Kurses (Lehrer-Bereich "Mailvorlagen")
+          { senderId: target.teacherId },
+        )),
+        replyTo: target.teacher.email,
+      });
+    }
+  } catch (err) {
+    console.error("Umbuchen: Mail fehlgeschlagen", err);
+  }
+
+  // 4. Ereignisse fuer die Lehrkraefte (nicht fuer den eigenen Kurs der umbuchenden Person)
+  const eventData = {
+    owner: enrollment.user.name,
+    participants: [who],
+    participantIds: [enrollment.participantId],
+    fromCourse: source.title,
+    toCourse: target.title,
+  };
+  const stamp = Date.now();
+  if (input.actorId !== target.teacherId) {
+    await recordEvent({
+      type: "ENROLLMENT_MOVED",
+      dedupeKey: `enrollment-moved:${enrollment.id}:${target.id}:${stamp}:in`,
+      courseId: target.id,
+      participantId: enrollment.participantId,
+      data: { ...eventData, course: target.title, direction: "in" },
+    });
+  }
+  // Gleiche Lehrkraft fuer beide Kurse: eine Meldung ("in") genuegt.
+  if (input.actorId !== source.teacherId && source.teacherId !== target.teacherId) {
+    await recordEvent({
+      type: "ENROLLMENT_MOVED",
+      dedupeKey: `enrollment-moved:${enrollment.id}:${target.id}:${stamp}:out`,
+      courseId: source.id,
+      data: { ...eventData, course: source.title, direction: "out" },
+    });
+  }
+
+  return { ok: true, message: `${who} ist jetzt im Kurs „${target.title}“ und wurde per E-Mail informiert.` };
+}
+
+// Zeiten des neuen Kurses fuer die Mail: laufende Terminserien, sonst die naechsten Stunden.
+async function courseTimesHtml(courseId: string, timeZone: string) {
+  const [series, sessions] = await Promise.all([
+    prisma.sessionSeries.findMany({ where: { courseId }, orderBy: { createdAt: "asc" } }),
+    prisma.classSession.findMany({
+      where: { courseId, startsAt: { gte: new Date() }, cancelledAt: null },
+      orderBy: { startsAt: "asc" },
+      take: 3,
+    }),
+  ]);
+  const lines = activeSeries(series).map((s) => describeSeriesForMail(s, timeZone));
+  if (lines.length > 0) {
+    return `<p><strong>Kurszeiten:</strong></p><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
+  }
+  if (sessions.length > 0) {
+    return `<p><strong>Die nächsten Termine:</strong></p><ul>${sessions
+      .map((s) => `<li>${escapeHtml(s.title)}: ${formatGermanDateTime(s.startsAt, "full")} Uhr (deutsche Zeit)</li>`)
+      .join("")}</ul>`;
+  }
+  return "<p>Die Termine des neuen Kurses werden noch bekannt gegeben. Du bekommst vor jeder Stunde eine Erinnerung.</p>";
+}

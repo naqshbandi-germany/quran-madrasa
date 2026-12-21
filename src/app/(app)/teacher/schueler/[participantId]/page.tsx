@@ -31,7 +31,7 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
       owner: { select: { name: true, email: true } },
       enrollments: {
         where: isAdmin ? {} : { course: { teacherId: session.user.id } },
-        include: { course: { select: { id: true, title: true } } },
+        include: { course: { select: { id: true, title: true, quranStage: true } } },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -86,12 +86,22 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
                     seit {dateFormat.format(enrollment.createdAt)}
                   </span>
                 </h3>
-                <Link
-                  href={`/teacher/courses/${enrollment.courseId}/nachrichten?an=${participantId}`}
-                  className="text-sm font-medium text-azure-800 underline"
-                >
-                  Nachricht schreiben
-                </Link>
+                <div className="flex flex-wrap gap-4">
+                  <Link
+                    href={`/teacher/courses/${enrollment.courseId}/nachrichten?an=${participantId}`}
+                    className="text-sm font-medium text-azure-800 underline"
+                  >
+                    Nachricht schreiben
+                  </Link>
+                  {enrollment.course.quranStage && (
+                    <Link
+                      href={`/teacher/courses/${enrollment.courseId}/umbuchen/${enrollment.id}`}
+                      className="text-sm font-medium text-azure-800 underline"
+                    >
+                      Umbuchen
+                    </Link>
+                  )}
+                </div>
               </div>
               {summary && (
                 <dl className="grid gap-3 text-sm sm:grid-cols-3">

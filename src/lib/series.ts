@@ -239,6 +239,41 @@ export async function removeUpcomingSeriesSessions(seriesId: string) {
   return sessions.filter((s) => !s.cancelledAt).length;
 }
 
+// Alle Terminserien eines Kurses beenden (Aufsteigen mit Neustart, Kurs aufloesen): kommende
+// Stunden samt Zoom-Meetings entfernen; Serien mit vergangenen Stunden enden heute (Verlauf
+// bleibt), Serien ohne gehaltene Stunde werden geloescht. Gibt die Zahl entfernter Stunden zurueck.
+export async function endCourseSeries(courseId: string) {
+  let removed = 0;
+  const seriesList = await prisma.sessionSeries.findMany({
+    where: { courseId },
+    include: { sessions: { where: { startsAt: { lte: new Date() } }, select: { id: true } } },
+  });
+  for (const series of seriesList) {
+    removed += await removeUpcomingSeriesSessions(series.id);
+    if (series.sessions.length > 0) {
+      const today = new Date();
+      await prisma.sessionSeries.update({
+        where: { id: series.id },
+        data: { lastDate: new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) },
+      });
+      await prisma.scheduleSlot.deleteMany({ where: { seriesId: series.id } });
+    } else {
+      await prisma.sessionSeries.delete({ where: { id: series.id } });
+    }
+  }
+  return removed;
+}
+
+// Kommende Einzelstunden eines Kurses (ohne Serie) samt Zoom-Meetings entfernen (Kurs aufloesen).
+export async function removeUpcomingSessions(courseId: string) {
+  const sessions = await prisma.classSession.findMany({ where: { courseId, seriesId: null, startsAt: { gt: new Date() } } });
+  for (const s of sessions) {
+    if (s.zoomMeetingId) await deleteZoomMeeting(s.zoomMeetingId);
+  }
+  await prisma.classSession.deleteMany({ where: { id: { in: sessions.map((s) => s.id) } } });
+  return sessions.filter((s) => !s.cancelledAt).length;
+}
+
 export function zoomUpdateWarning(err: unknown) {
   const detail = err instanceof Error ? err.message : String(err);
   return `Das Zoom-Meeting konnte nicht angepasst werden (${detail}). Der Link bleibt gültig, nur die Zeit im Zoom-Kalender stimmt evtl. nicht.`;

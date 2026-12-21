@@ -24,6 +24,8 @@ export type ParticipantRow = {
   profileHref?: string;
   // "Nachricht schreiben" mit diesem Teilnehmer als Empfaenger.
   messageHref?: string;
+  // "Umbuchen" in einen anderen Kurs (nur Quran-Kurse).
+  moveHref?: string;
 };
 
 type Offer = NonNullable<RemoveParticipantResult["next"]>;
@@ -89,6 +91,11 @@ export function ParticipantsList({ rows }: { rows: ParticipantRow[] }) {
                 {row.messageHref && (
                   <Link href={row.messageHref} className="font-medium text-azure-800 underline">
                     Nachricht schreiben
+                  </Link>
+                )}
+                {row.moveHref && (
+                  <Link href={row.moveHref} className="font-medium text-azure-800 underline">
+                    Umbuchen
                   </Link>
                 )}
                 <button

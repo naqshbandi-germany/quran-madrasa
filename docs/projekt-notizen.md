@@ -1,6 +1,6 @@
 # Projekt-Notizen
 
-Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 11.12.2026.
+Gemeinsames Wissen für alle im Team und für Claude Code. Stand: 21.12.2026.
 Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ändert.
 
 > **Das GitHub-Repo ist öffentlich.** Keine Passwörter, Schlüssel, Zugangscodes, E-Mail-Adressen,
@@ -81,6 +81,19 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - **Lehrer-Kontowechsel:** E-Mail-Adresse im Lehrerprofil ändern + „Einladung erneut senden“ statt
   Konto löschen, dann bleiben Kurse, Profil, Mediathek und Verlauf erhalten.
 - **Kursstufen:** Kurs steigt als Ganzes auf (behält Schüler, neue Anmeldephase).
+- **Umbuchen (seit 21.12., Branch `feature/kurs-umbuchen`):** Einzelne Teilnehmer wechseln ab sofort in einen
+  anderen Quran-Kurs (Teilnehmerliste oder Schülerprofil → „Umbuchen“). Ziele: veröffentlichte Quran-Kurse
+  aller Lehrkräfte, auch versteckte (Testkurse), mit freiem Platz, überlappender Zielgruppe, passend zum Alter
+  (Kind/Erwachsener) und gleichem Preis bzw. beide mit Familienpreis. Lehrkräfte nur aus eigenen Kursen.
+  Mail `enrollment_moved` kommt immer (alter/neuer Kurs, Zeiten, Lehrkraft, optionaler Hinweis), Ereignis
+  „Teilnehmer umgebucht“ an die Lehrkräfte. Verlauf (Anwesenheit, Hörproben, Feedback) bleibt beim alten Kurs.
+  Abo: Familien-Abo unverändert; Einzel-Abo zieht mit (Metadaten, `Subscription.courseId`, ggf. Preis-ID mit
+  gleichem Betrag, ohne anteilige Rechnung); wechselt nur ein Geschwisterkind, bleibt das Abo und bekommt die
+  Markierung `places=db` (Plätze stehen dann wie beim Familien-Abo in der DB, `src/lib/subscription-places.ts`).
+  Unterschiedliche Preise sind gesperrt, bis die Projektleitung das regelt.
+- **Kurs auflösen:** Einstellungen → „Kurs auflösen“: Zielkurs für alle oder je Teilnehmer; wer nicht
+  übernommen wird, wird erst nach Eintippen seines Namens ausgetragen (Abo gekündigt bzw. verkleinert).
+  Danach Entwurf, Terminserien beendet, kommende Stunden samt Zoom-Meetings entfernt; Kurs bleibt erhalten.
 - **Feedback zur Stunde:** Etwa 30 Min. nach Ende einer `ClassSession` per Mail an die Teilnehmer
   (nicht an als abwesend Eingetragene, höchstens einmal pro Woche), persönlicher Link ohne Konto,
   eine Woche gültig. Zwei Sterne (Inhalt/Technik), Details optional, jede Antwort wird sofort
@@ -95,7 +108,7 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
   Persönlicher Link `/email-einstellungen/<token>` ohne Login, läuft nicht ab; abgemeldet wird erst per Knopf.
 - **Konten erst ab 18:** Bei Kindern meldet ein Elternteil an.
 
-## Familienpreis (Branch `feature/familienpreis`, noch nicht gemergt)
+## Familienpreis (seit 21.12. in `main`, PR #111)
 
 - Nur Quran-Kinderkurse (Stand 04.12.): 1 Platz 20 €, 2 Plätze 35 €, ab 3 Plätzen 45 € (Deckel; 50 € noch
   in Prüfung). Staffel gilt über alle Quran-Kinderkurse (ein Familien-Abo pro Konto), jeder Kursplatz zählt.
@@ -109,7 +122,7 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Vor dem Livegang: Live-Test mit eigener Karte (mehrere Szenarien, danach kündigen/erstatten).
   Im Stripe-Kundenportal darf die Menge nicht änderbar sein.
 
-## Fördermodell (Branch `feature/foerdermodell`, baut auf Familienpreis auf, noch nicht gemergt)
+## Fördermodell (seit 21.12. in `main`, PR #111; Kalkulation PR #112)
 
 - Ziel: Für Familien mit wenig Geld gibt es immer einen Weg zur Teilnahme. Code in `src/lib/fund.ts`.
 - **Sadaqa-Platz:** Bei der Anmeldung (Schritt „Prüfen“) 0–3 Plätze anonym verschenken. Zweite Position im
@@ -133,6 +146,8 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - Zoom-Scopes prüfen (siehe oben), danach Verschieben einer Sitzung erneut testen.
 - Lehrkräfte in Deutschland auf MEZ stellen und Stundenplan-Zeiten prüfen.
 - Kommunikationsverlauf im Schülerprofil (Kurs-Mails werden noch nicht gespeichert).
+- Nach dem Umbuchen zeigt das Schülerprofil den Lernfortschritt des alten Kurses nicht mehr (hängt an der
+  Einschreibung). Umbuchen zwischen Kursen mit unterschiedlichem Preis ist noch nicht geregelt.
 - Laufzeit auf der öffentlichen Kursseite anzeigen.
 - Hörprobe/Wellenform mit echtem Mikrofon und echter Mail testen.
 - AGB, Widerruf und Kontakt sind ungeprüfte Entwürfe. Falls im Admin ein eigener Datenschutztext

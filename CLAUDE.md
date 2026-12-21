@@ -36,7 +36,8 @@ Prüfer ein (bei Zwischenständen als Draft).
 - Das Repo ist öffentlich: keine Passwörter, Tokens oder Zugangsdaten ins Repo oder in Chats –
   nur als GitHub-Secrets bzw. Vercel-Variablen.
 
-## Stand und offene Punkte (13.12.2026)
+## Stand und offene Punkte (21.12.2026)
 
-- Team-Einrichtung angelegt (Branch `einrichtung/team`). Fachlicher Stand und offene Punkte:
+- Familienpreis/Fördermodell (#111) und Kalkulation (#112) sind in `main`. Umbuchen zwischen Kursen und
+  Kurs auflösen auf Branch `feature/kurs-umbuchen`. Fachlicher Stand und offene Punkte:
   siehe `docs/projekt-notizen.md`.

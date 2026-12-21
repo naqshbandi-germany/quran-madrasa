@@ -244,6 +244,53 @@ export const EMAIL_TEMPLATES = {
       footer: ENROLLED_FOOTER,
     },
   },
+  enrollment_moved: {
+    label: "In anderen Kurs umgebucht",
+    group: "Kurs und Termine",
+    description:
+      "Wenn die Lehrkraft oder ein Admin einen Teilnehmer in einen anderen Kurs umbucht (auch beim Auflösen eines Kurses), an den Teilnehmer bzw. das Elternteil.",
+    placeholders: [
+      NAME,
+      { key: "teilnehmer", label: "Name des umgebuchten Teilnehmers", example: "Ali" },
+      { key: "kurs_alt", label: "Bisheriger Kurs", example: "Quran Level 1 – Erwachsene" },
+      { key: "kurs", label: "Neuer Kurs", example: "Quran Level 2 – Erwachsene" },
+      { key: "lehrer", label: "Lehrkraft des neuen Kurses", example: "Ustadh Yusuf" },
+      {
+        key: "termine",
+        label: "Zeiten des neuen Kurses (oder Hinweis, dass sie noch bekannt gegeben werden)",
+        example:
+          "<p><strong>Kurszeiten:</strong></p><ul><li>Montag und Mittwoch, 18:00–19:00 Uhr (deutsche Zeit)</li></ul>",
+        html: true,
+      },
+      {
+        key: "hinweis",
+        label: "Persönlicher Hinweis der Lehrkraft (leer, wenn keiner angegeben ist)",
+        example:
+          '<div style="margin: 24px 0; padding: 12px 16px; background: #f4f1e8; border-left: 3px solid #b8963e;"><p style="margin: 0;">Ali liest schon sehr sicher, deshalb geht es in Level 2 weiter.</p></div>',
+        html: true,
+      },
+      {
+        key: "abo",
+        label: "Satz zum Abo (läuft unverändert weiter; leer bei kostenlosen Plätzen)",
+        example: "Dein Abo läuft unverändert weiter, der Preis bleibt gleich.",
+      },
+      KURS_LINK,
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: 'Kurswechsel: jetzt in "{{kurs}}"',
+      body: [
+        GREETING,
+        "**{{teilnehmer}}** nimmt ab sofort nicht mehr am Kurs **{{kurs_alt}}** teil, sondern am Kurs **{{kurs}}** bei {{lehrer}}.",
+        "{{termine}}",
+        "{{hinweis}}",
+        "{{abo}} Erinnerungen und den Link zum Unterricht bekommst du ab jetzt für den neuen Kurs; ein abonnierter Kalender aktualisiert sich von selbst.",
+      ].join("\n\n"),
+      buttonLabel: "Zu meinen Kursen",
+      footer: ENROLLED_FOOTER,
+    },
+  },
   session_feedback: {
     label: "Bitte um Feedback zur Stunde",
     group: "Kurs und Termine",
