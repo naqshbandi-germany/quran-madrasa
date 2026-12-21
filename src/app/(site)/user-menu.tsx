@@ -1,11 +1,12 @@
 "use client";
 
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useViewAs } from "@/components/view-as-banner";
+import { signOutHere } from "@/lib/sign-out";
 import { fullName, shortName } from "@/lib/names";
 
 type Role = "STUDENT" | "TEACHER" | "ADMIN";
@@ -146,7 +147,7 @@ export function UserMenu({ inline = false }: { inline?: boolean }) {
         <button
           type="button"
           role={inline ? undefined : "menuitem"}
-          onClick={() => signOut({ callbackUrl: "/" })}
+          onClick={() => signOutHere("/")}
           className={`${ITEM_STYLE} w-full text-left font-medium`}
         >
           Abmelden

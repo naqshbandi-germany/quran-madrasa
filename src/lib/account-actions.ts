@@ -59,6 +59,7 @@ export async function changePassword(_prev: ActionResult, formData: FormData): P
   const userId = await requireUserId();
   const current = text(formData, "currentPassword");
   const next = text(formData, "newPassword");
+  const next2 = text(formData, "newPassword2");
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   if (!current || !(await bcrypt.compare(current, user.passwordHash))) {
@@ -66,6 +67,9 @@ export async function changePassword(_prev: ActionResult, formData: FormData): P
   }
   if (next.length > PASSWORD_MAX_LENGTH || !passwordMeetsRules(next)) {
     return { ok: false, errors: { newPassword: "Das neue Passwort erfüllt noch nicht alle Anforderungen." } };
+  }
+  if (next2 !== next) {
+    return { ok: false, errors: { newPassword2: "Die beiden Passwörter stimmen nicht überein." } };
   }
   if (next === current) {
     return { ok: false, errors: { newPassword: "Das neue Passwort muss sich vom alten unterscheiden." } };
