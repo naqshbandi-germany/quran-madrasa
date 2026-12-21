@@ -122,12 +122,14 @@ export function EmailForm() {
 export function PasswordForm() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [next2, setNext2] = useState("");
   const [state, action, pending] = useActionState(async (prev: ActionResult, formData: FormData) => {
     const result = await changePassword(prev, formData);
     // Nach Erfolg die Felder leeren, damit kein Passwort im Formular stehen bleibt.
     if (result.ok) {
       setCurrent("");
       setNext("");
+      setNext2("");
     }
     return result;
   }, INITIAL);
@@ -151,6 +153,15 @@ export function PasswordForm() {
         autoComplete="new-password"
         showRules
         error={state.errors?.newPassword}
+      />
+      <PasswordField
+        id="new-password2"
+        name="newPassword2"
+        label="Neues Passwort wiederholen"
+        value={next2}
+        onChange={setNext2}
+        autoComplete="new-password"
+        error={state.errors?.newPassword2}
       />
       <SubmitButton state={state} pending={pending} pendingLabel="Wird geändert …" className={PRIMARY_BUTTON}>
         Passwort ändern

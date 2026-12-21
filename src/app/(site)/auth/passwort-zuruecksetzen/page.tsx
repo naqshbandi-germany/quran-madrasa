@@ -15,7 +15,9 @@ function ResetPasswordForm() {
   // Einladung einer neuen Lehrkraft: erstes Passwort statt "neues" Passwort.
   const isInvite = searchParams.get("einladung") === "1";
   const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [password2Error, setPassword2Error] = useState<string | null>(null);
   const [formError, setFormError] = useState<React.ReactNode>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
@@ -30,6 +32,12 @@ function ResetPasswordForm() {
       return;
     }
     setPasswordError(null);
+    if (password2 !== password) {
+      setPassword2Error("Die beiden Passwörter stimmen nicht überein.");
+      document.getElementById("reset-password2")?.focus();
+      return;
+    }
+    setPassword2Error(null);
 
     setLoading(true);
     try {
@@ -107,6 +115,18 @@ function ResetPasswordForm() {
             autoComplete="new-password"
             showRules
             error={passwordError}
+          />
+          <PasswordField
+            id="reset-password2"
+            name="password2"
+            label="Passwort wiederholen"
+            value={password2}
+            onChange={(value) => {
+              setPassword2(value);
+              setPassword2Error(null);
+            }}
+            autoComplete="new-password"
+            error={password2Error}
           />
           <ActionButton
             pending={loading}

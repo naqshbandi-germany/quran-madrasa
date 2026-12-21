@@ -1,10 +1,10 @@
 "use client";
 
-import { signOut } from "next-auth/react";
+import { signOutHere } from "@/lib/sign-out";
 
 export function AppSignOutButton() {
   return (
-    <button onClick={() => signOut({ callbackUrl: "/" })} className="text-brand-700 underline">
+    <button onClick={() => signOutHere("/")} className="text-brand-700 underline">
       Abmelden
     </button>
   );

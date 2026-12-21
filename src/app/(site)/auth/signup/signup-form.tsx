@@ -16,7 +16,7 @@ import { ActionButton } from "@/components/submit-button";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type Errors = Partial<Record<"name" | "email" | "password" | "adult" | "privacy", string>>;
+type Errors = Partial<Record<"name" | "email" | "password" | "password2" | "adult" | "privacy", string>>;
 
 export function SignUpForm({ googleEnabled, initialEmail = "" }: { googleEnabled: boolean; initialEmail?: string }) {
   const searchParams = useSearchParams();
@@ -27,6 +27,7 @@ export function SignUpForm({ googleEnabled, initialEmail = "" }: { googleEnabled
   const [muslimName, setMuslimName] = useState("");
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
   const [adult, setAdult] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -46,11 +47,12 @@ export function SignUpForm({ googleEnabled, initialEmail = "" }: { googleEnabled
     if (!EMAIL_PATTERN.test(email.trim()))
       next.email = "Bitte gib eine gültige E-Mail-Adresse ein, z. B. name@beispiel.de.";
     if (!passwordMeetsRules(password)) next.password = "Das Passwort erfüllt noch nicht alle Anforderungen.";
+    else if (password2 !== password) next.password2 = "Die beiden Passwörter stimmen nicht überein.";
     if (!adult) next.adult = "Bitte bestätige, dass du mindestens 18 Jahre alt bist.";
     if (!privacy) next.privacy = "Bitte bestätige, dass du die Datenschutzerklärung gelesen hast.";
     setErrors(next);
 
-    const firstInvalid = (["name", "email", "password", "adult", "privacy"] as const).find(
+    const firstInvalid = (["name", "email", "password", "password2", "adult", "privacy"] as const).find(
       (key) => next[key],
     );
     if (firstInvalid) {
@@ -185,6 +187,18 @@ export function SignUpForm({ googleEnabled, initialEmail = "" }: { googleEnabled
             autoComplete="new-password"
             showRules
             error={errors.password}
+          />
+          <PasswordField
+            id="signup-password2"
+            name="password2"
+            label="Passwort wiederholen"
+            value={password2}
+            onChange={(value) => {
+              setPassword2(value);
+              clearError("password2");
+            }}
+            autoComplete="new-password"
+            error={errors.password2}
           />
 
           <div className="space-y-3 pt-1">
