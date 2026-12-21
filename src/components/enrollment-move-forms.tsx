@@ -6,7 +6,12 @@ import { startTransition, useActionState, useEffect, useState } from "react";
 
 import { CopyButton } from "@/components/copy-button";
 import type { MoveTarget } from "@/lib/enrollment-move";
-import { dissolveCourseAction, moveEnrollmentAction, type MoveActionResult } from "@/lib/enrollment-move-actions";
+import {
+  finishDissolveAction,
+  moveEnrollmentAction,
+  transferFromCourseAction,
+  type MoveActionResult,
+} from "@/lib/enrollment-move-actions";
 
 // Abschicken per onSubmit (wie ActionForm), damit Eingaben bei einem Fehler stehen bleiben.
 function submitWith(event: React.FormEvent<HTMLFormElement>, run: (formData: FormData) => void, question: string | null) {
@@ -129,189 +134,253 @@ export function MoveEnrollmentForm({
 }
 
 // --- Kurs aufloesen ---------------------------------------------------------------------------
+//
+// Schritt fuer Schritt: Personen anhaken, Zielkurs waehlen, "Uebernehmen" - beliebig oft. Danach
+// "Kurs aufloesen" fuer den Rest (siehe enrollment-move-actions.ts).
 
-export type DissolveRow = {
-  enrollmentId: string;
-  // Anzeige, z. B. "Thomas Müller (Abdullah) – Kind von Fatima"
+export type DissolveItem = {
+  kind: "teilnehmer" | "einladung" | "gast";
+  id: string;
+  // z. B. "Thomas Müller (Abdullah)" bzw. "Daniel · daniel@example.de"
   label: string;
-  // Name, der zur Bestaetigung des Austragens eingetippt werden muss
-  confirmName: string;
-  // Zielkurse, in denen der Teilnehmer schon ist (dort nicht waehlbar)
-  excluded: string[];
+  // z. B. "eingeschrieben", "Einladung gültig bis 03.01.2027", "Probestunde am 01.12.2026"
+  detail: string;
+  // Nur Teilnehmer: Zielkurse, die nicht passen (schon dort eingeschrieben, Alter)
+  excluded?: string[];
 };
 
-// Offene Einladung (noch nicht angemeldet), z. B. "Fatima · fatima@example.de · gültig bis 03.01.2027"
-export type DissolveInvitation = { id: string; label: string };
+const KIND_TEXT: Record<DissolveItem["kind"], string> = {
+  teilnehmer: "Teilnehmer",
+  einladung: "Eingeladen",
+  gast: "Probestunde",
+};
 
-export function DissolveCourseForm({
+function LinkList({ links }: { links: { name: string; link: string }[] }) {
+  return (
+    <ul className="divide-y divide-brand-100 border border-gold-400/40 bg-white text-sm">
+      {links.map((l) => (
+        <li key={l.link} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <span className="font-semibold text-brand-900">{l.name}</span>
+          <CopyButton text={l.link} label="Link kopieren" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function TransferForm({
   courseId,
-  courseTitle,
-  rows,
-  invitations,
+  items,
   targets,
+  inviteTargets,
 }: {
   courseId: string;
-  courseTitle: string;
-  rows: DissolveRow[];
-  invitations: DissolveInvitation[];
+  items: DissolveItem[];
+  // Fuer Teilnehmer (gleicher Preis, freier Platz) bzw. fuer Eingeladene/Probestunden-Gaeste
   targets: MoveTarget[];
+  inviteTargets: MoveTarget[];
 }) {
-  const [state, run, pending] = useActionState(dissolveCourseAction, INITIAL);
-  useFollow(state);
-  const [all, setAll] = useState("");
-  const [choices, setChoices] = useState<Record<string, string>>({});
-  const errors = state.ok ? {} : (state.errors ?? {});
+  const [state, run, pending] = useActionState(transferFromCourseAction, INITIAL);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [target, setTarget] = useState("");
+  const [seen, setSeen] = useState(state);
+  const shown = state;
 
-  const effective = (row: DissolveRow) => choices[row.enrollmentId] || all;
-
-  // Aufgeloest, aber Einladungen ohne E-Mail-Adresse: neue Links hier zeigen (nicht in der URL).
-  if (state.ok && state.links && state.links.length > 0) {
-    return (
-      <div className="space-y-4">
-        <p role="status" className="border border-green-700/30 bg-green-50 px-4 py-3 text-sm text-green-900">
-          {state.message}
-        </p>
-        <ul className="divide-y divide-brand-100 border border-gold-400/40 bg-white text-sm">
-          {state.links.map((l) => (
-            <li key={l.link} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <span className="font-semibold text-brand-900">{l.name}</span>
-              <CopyButton text={l.link} label="Link kopieren" />
-            </li>
-          ))}
-        </ul>
-        <Link href={`/teacher/courses/${courseId}/einstellungen`} className="inline-block text-sm font-medium text-azure-800 underline">
-          Zu den Einstellungen
-        </Link>
-      </div>
-    );
+  // Nach dem Uebernehmen: Haken zuruecksetzen, Ergebnis stehen lassen (die Liste wird kuerzer).
+  if (state !== seen) {
+    setSeen(state);
+    if (state.ok) setChecked(new Set());
   }
-  const removals = rows.filter((row) => effective(row) === "austragen");
+
+  const targetIds = new Set(targets.map((t) => t.id));
+  const allTargets = [...targets, ...inviteTargets.filter((t) => !targetIds.has(t.id))];
+  const hasParticipants = items.some((item) => item.kind === "teilnehmer");
+  const key = (item: DissolveItem) => `${item.kind}:${item.id}`;
+  const fits = (item: DissolveItem) =>
+    !target || (item.kind === "teilnehmer" ? targetIds.has(target) && !item.excluded?.includes(target) : true);
+  const selectable = items.filter(fits);
+  const chosen = items.filter((item) => checked.has(key(item)) && fits(item));
+  const targetTitle = allTargets.find((t) => t.id === target)?.title;
 
   return (
     <form
       method="post"
-      className="space-y-6"
-      onSubmit={(event) => {
-        const text =
-          removals.length > 0
-            ? `„${courseTitle}“ jetzt auflösen? ${removals.length} Teilnehmer werden ausgetragen und ihr Abo wird gekündigt, alle anderen umgebucht. Alle bekommen sofort eine E-Mail.`
-            : `„${courseTitle}“ jetzt auflösen? Alle Teilnehmer werden umgebucht und bekommen sofort eine E-Mail.`;
-        submitWith(event, run, text);
-      }}
+      className="space-y-4"
+      onSubmit={(event) =>
+        submitWith(
+          event,
+          run,
+          targetTitle && chosen.length > 0
+            ? `${chosen.length} ${chosen.length === 1 ? "Person" : "Personen"} jetzt in „${targetTitle}“ übernehmen? Alle bekommen sofort eine E-Mail.`
+            : null,
+        )
+      }
+    >
+      <input type="hidden" name="courseId" value={courseId} />
+      {shown.message && (
+        <div className="space-y-3">
+          <p
+            role={shown.ok ? "status" : "alert"}
+            className={`border px-4 py-3 text-sm ${shown.ok ? "border-green-700/30 bg-green-50 text-green-900" : "border-red-300 bg-red-50 text-red-900"}`}
+          >
+            {shown.message}
+          </p>
+          {shown.links && shown.links.length > 0 && <LinkList links={shown.links} />}
+        </div>
+      )}
+
+      {items.length === 0 ? (
+        <p className="text-sm text-brand-800">Niemand mehr übrig. Du kannst den Kurs jetzt unten auflösen.</p>
+      ) : (
+        <>
+          <label className="flex flex-col text-sm font-medium text-brand-700 sm:max-w-xl">
+            Zielkurs
+            <select name="ziel" value={target} onChange={(e) => setTarget(e.target.value)} className={INPUT}>
+              <option value="">– bitte wählen –</option>
+              {allTargets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {targetLabel(t)}
+                  {hasParticipants && !targetIds.has(t.id) ? " – nur für Eingeladene und Gäste" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <fieldset className="space-y-2">
+            <legend className="flex w-full flex-wrap items-center justify-between gap-3 text-sm font-semibold text-brand-900">
+              <span>Wer wechselt in diesen Kurs? ({items.length} übrig)</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setChecked(chosen.length === selectable.length ? new Set() : new Set(selectable.map(key)))
+                }
+                className="text-sm font-medium text-azure-800 underline"
+              >
+                {chosen.length === selectable.length && selectable.length > 0 ? "Keinen anhaken" : "Alle anhaken"}
+              </button>
+            </legend>
+            <ul className="divide-y divide-brand-100 border border-gold-400/40 bg-white text-sm">
+              {items.map((item) => {
+                const ok = fits(item);
+                return (
+                  <li key={key(item)}>
+                    <label className={`flex items-start gap-3 px-4 py-3 ${ok ? "cursor-pointer hover:bg-brand-50" : "opacity-50"}`}>
+                      <input
+                        type="checkbox"
+                        name={item.kind}
+                        value={item.id}
+                        disabled={!ok}
+                        checked={ok && checked.has(key(item))}
+                        onChange={(e) =>
+                          setChecked((current) => {
+                            const next = new Set(current);
+                            if (e.target.checked) next.add(key(item));
+                            else next.delete(key(item));
+                            return next;
+                          })
+                        }
+                        className="mt-1"
+                      />
+                      <span>
+                        <span className="font-semibold text-brand-900">{item.label}</span>
+                        <span className="ml-2 bg-brand-100 px-1.5 py-0.5 text-xs text-brand-700">{KIND_TEXT[item.kind]}</span>
+                        <span className="block text-xs text-brand-600">
+                          {item.detail}
+                          {!ok && " · passt nicht zu diesem Kurs (schon dort, Alter oder Preis)"}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          <p className="text-xs text-brand-600">
+            Teilnehmer werden umgebucht, ihr Abo läuft weiter. Eingeladene und Probestunden-Gäste bekommen eine Einladung
+            zum neuen Kurs mit neuem Link (14 Tage gültig); ein alter Einladungslink gilt dann nicht mehr.
+          </p>
+          <NoteField />
+          <button
+            type="submit"
+            disabled={pending || !target || chosen.length === 0}
+            className="btn-primary px-5 py-2.5 disabled:opacity-60"
+          >
+            {pending ? "Wird übernommen …" : `${chosen.length || ""} übernehmen`.trim()}
+          </button>
+        </>
+      )}
+    </form>
+  );
+}
+
+export type FinishRow = { enrollmentId: string; label: string; confirmName: string };
+
+export function FinishDissolveForm({
+  courseId,
+  courseTitle,
+  rows,
+  openInvitations,
+  guests,
+}: {
+  courseId: string;
+  courseTitle: string;
+  // Noch eingeschriebene Teilnehmer (werden ausgetragen)
+  rows: FinishRow[];
+  openInvitations: number;
+  guests: number;
+}) {
+  const [state, run, pending] = useActionState(finishDissolveAction, INITIAL);
+  useFollow(state);
+  const errors = state.ok ? {} : (state.errors ?? {});
+
+  return (
+    <form
+      method="post"
+      className="space-y-4"
+      onSubmit={(event) =>
+        submitWith(
+          event,
+          run,
+          rows.length > 0
+            ? `„${courseTitle}“ jetzt auflösen? ${rows.length} Teilnehmer werden ausgetragen und ihr Abo wird gekündigt.`
+            : `„${courseTitle}“ jetzt auflösen?`,
+        )
+      }
     >
       <input type="hidden" name="courseId" value={courseId} />
       <ErrorBox state={state} />
-
-      <label className="flex flex-col text-sm font-medium text-brand-700 sm:max-w-xl">
-        Zielkurs für alle (gilt, wo unten nichts anderes gewählt ist)
-        <select name="zielAlle" value={all} onChange={(e) => setAll(e.target.value)} className={INPUT}>
-          <option value="">– bitte wählen –</option>
-          {targets.map((t) => (
-            <option key={t.id} value={t.id}>
-              {targetLabel(t)}
-            </option>
-          ))}
-        </select>
-      </label>
-
       {rows.length > 0 && (
-        <ul className="divide-y divide-brand-100 border border-gold-400/40 bg-white text-sm">
+        <div className="space-y-3 border border-red-300 bg-red-50 p-4">
+          <p className="text-sm text-red-900">
+            <strong>Achtung:</strong> Diese Teilnehmer sind noch nicht übernommen. Beim Auflösen endet ihre Einschreibung
+            sofort und ihr Abo wird gekündigt (bei Geschwistern verkleinert), ohne Rückerstattung für den laufenden Monat.
+            Sie bekommen eine E-Mail. Zur Bestätigung bitte jeweils den Namen eintippen.
+          </p>
           {rows.map((row) => {
-            const remove = effective(row) === "austragen";
-            const zielError = errors[`ziel_${row.enrollmentId}`];
-            const confirmError = errors[`bestaetigung_${row.enrollmentId}`];
+            const error = errors[`bestaetigung_${row.enrollmentId}`];
             return (
-              <li key={row.enrollmentId} className={`space-y-2 px-4 py-3 ${remove ? "bg-red-50" : ""}`}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="font-semibold text-brand-900">{row.label}</p>
-                  <select
-                    name={`ziel_${row.enrollmentId}`}
-                    aria-label={`Zielkurs für ${row.label}`}
-                    value={choices[row.enrollmentId] ?? ""}
-                    onChange={(e) => setChoices((c) => ({ ...c, [row.enrollmentId]: e.target.value }))}
-                    className="w-full border border-brand-300 bg-white px-3 py-2 sm:w-96"
-                  >
-                    <option value="">wie „Zielkurs für alle“</option>
-                    {targets
-                      .filter((t) => !row.excluded.includes(t.id))
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {targetLabel(t)}
-                        </option>
-                      ))}
-                    <option value="austragen">Nicht übernehmen: austragen, Abo wird gekündigt</option>
-                  </select>
-                </div>
-                {zielError && <p className="text-sm font-medium text-red-800">{zielError}</p>}
-                {remove && (
-                  <div className="space-y-2 border border-red-300 bg-white p-3">
-                    <p className="text-sm text-red-900">
-                      <strong>Achtung:</strong> {row.label} wird nicht übernommen. Die Einschreibung endet sofort, das
-                      Abo wird gekündigt (bei Geschwistern verkleinert), ohne Rückerstattung für den laufenden Monat.
-                      Das Konto bekommt eine E-Mail.
-                    </p>
-                    <label className="flex flex-col text-sm font-medium text-red-900 sm:max-w-md">
-                      Zur Bestätigung „{row.confirmName}“ eintippen
-                      <input
-                        name={`bestaetigung_${row.enrollmentId}`}
-                        autoComplete="off"
-                        required
-                        className={`${INPUT} ${confirmError ? "border-red-600" : ""}`}
-                      />
-                    </label>
-                    {confirmError && <p className="text-sm font-medium text-red-800">{confirmError}</p>}
-                  </div>
-                )}
-              </li>
+              <label key={row.enrollmentId} className="flex flex-col text-sm font-medium text-red-900 sm:max-w-md">
+                {row.label}: „{row.confirmName}“ eintippen
+                <input
+                  name={`bestaetigung_${row.enrollmentId}`}
+                  autoComplete="off"
+                  required
+                  className={`${INPUT} ${error ? "border-red-600" : ""}`}
+                />
+                {error && <span className="mt-1 text-sm font-medium text-red-800">{error}</span>}
+              </label>
             );
           })}
-        </ul>
+        </div>
       )}
-
-      {invitations.length > 0 && (
-        <section aria-labelledby="eingeladen" className="space-y-2">
-          <h2 id="eingeladen" className="text-sm font-semibold text-brand-900">
-            Eingeladen, noch nicht angemeldet ({invitations.length})
-          </h2>
-          <p className="text-sm text-brand-700">
-            Übernommene Einladungen bekommen einen neuen Link (wieder voll gültig) und eine E-Mail mit dem neuen Kurs;
-            der alte Link gilt nicht mehr. Ohne E-Mail-Adresse erscheint der neue Link zum Weitergeben.
-          </p>
-          <ul className="divide-y divide-orange-200 border border-orange-300 bg-orange-50 text-sm">
-            {invitations.map((inv) => {
-              const error = errors[`einladung_${inv.id}`];
-              return (
-                <li key={inv.id} className="space-y-1 px-4 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-semibold text-brand-900">{inv.label}</p>
-                    <select
-                      name={`einladung_${inv.id}`}
-                      aria-label={`Zielkurs für die Einladung ${inv.label}`}
-                      defaultValue=""
-                      className="w-full border border-brand-300 bg-white px-3 py-2 sm:w-96"
-                    >
-                      <option value="">wie „Zielkurs für alle“</option>
-                      {targets.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {targetLabel(t)}
-                        </option>
-                      ))}
-                      <option value="verfallen">Nicht übernehmen: Einladung verfällt</option>
-                    </select>
-                  </div>
-                  {error && <p className="text-sm font-medium text-red-800">{error}</p>}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      <NoteField />
-      <p className="text-sm text-brand-700">
-        Danach steht der Kurs auf Entwurf, die Terminserien enden und kommende Stunden (mit Zoom-Meetings) werden
-        entfernt. Anwesenheit, Hörproben und Feedback bleiben beim Kurs erhalten.
-      </p>
+      <ul className="list-disc space-y-1 pl-5 text-sm text-brand-700">
+        {openInvitations > 0 && <li>{openInvitations} noch offene Einladungen verfallen (Link wird ungültig, ohne E-Mail).</li>}
+        {guests > 0 && <li>{guests} Probestunden-Gäste bleiben beim alten Kurs und bekommen keine E-Mail.</li>}
+        <li>
+          Der Kurs steht danach auf Entwurf, Terminserien enden und kommende Stunden (mit Zoom-Meetings) werden entfernt.
+          Anwesenheit, Hörproben und Feedback bleiben beim Kurs erhalten.
+        </li>
+      </ul>
       <button type="submit" disabled={pending} className="bg-red-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
         {pending ? "Wird aufgelöst …" : "Kurs auflösen"}
       </button>

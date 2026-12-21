@@ -72,6 +72,20 @@ export function moveBlocker(source: MoveCourse, target: MoveCourse, relation?: P
   return null;
 }
 
+// Fuer offene Einladungen und Probestunden-Gaeste (noch kein Abo): Preis und Preismodell spielen
+// keine Rolle, der neue Kurs zeigt beim Anmelden seinen eigenen Preis. Ein Platz aus dem
+// Foerdertopf ist dagegen an den Kurspreis gebunden, dafuer gilt moveBlocker.
+export function inviteBlocker(source: MoveCourse, target: MoveCourse): string | null {
+  if (source.id === target.id) return "derselbe Kurs";
+  if (!source.quranStage || !target.quranStage) return "Umbuchen geht bisher nur zwischen Quran-Kursen";
+  if (!target.isPublished) return "nicht veröffentlicht";
+  if (!audienceOverlaps(source.ageGroups, target.ageGroups)) return "andere Zielgruppe";
+  return null;
+}
+
+const euro = (cents: number) =>
+  new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+
 const COURSE_SELECT = {
   id: true,
   title: true,
@@ -98,13 +112,19 @@ export type MoveTarget = {
   times: string[];
 };
 
+// invitable: kommt fuer offene Einladungen und Probestunden-Gaeste trotzdem in Frage.
+export type ExcludedTarget = { id: string; title: string; teacher: string; reason: string; invitable: boolean };
+
 // Moegliche Zielkurse fuer Teilnehmer eines Kurses: passende Quran-Kurse aller Lehrkraefte mit
-// freiem Platz. participantIds: Kurse, in denen einer davon schon ist, entfallen fuer ihn
-// (alreadyIn), der Kurs bleibt aber in der Liste (beim Aufloesen fuer die anderen).
-export async function moveTargets(source: MoveCourse) {
-  if (!source.quranStage) return [];
+// freiem Platz. Dazu die uebrigen Quran-Kurse mit dem Grund, warum sie gerade nicht in Frage
+// kommen (zur Erklaerung, wenn die Auswahl leer ist). Ob ein Teilnehmer schon im Zielkurs ist
+// oder vom Alter passt, pruefen die Seiten je Teilnehmer.
+export async function moveCandidates(
+  source: MoveCourse,
+): Promise<{ targets: MoveTarget[]; inviteTargets: MoveTarget[]; excluded: ExcludedTarget[] }> {
+  if (!source.quranStage) return { targets: [], inviteTargets: [], excluded: [] };
   const candidates = await prisma.course.findMany({
-    where: { id: { not: source.id }, quranStage: { not: null }, isPublished: true },
+    where: { id: { not: source.id }, quranStage: { not: null } },
     select: {
       ...COURSE_SELECT,
       teacher: { select: { name: true, timeZone: true } },
@@ -113,21 +133,68 @@ export async function moveTargets(source: MoveCourse) {
     },
     orderBy: [{ quranStage: "asc" }, { title: "asc" }],
   });
-  return candidates
-    .filter((c) => moveBlocker(source, c) === null)
-    .map((c): MoveTarget => {
-      const capacity = capacityOf(c.maxParticipants, c._count.enrollments);
-      return {
-        id: c.id,
-        title: c.title,
-        ageGroups: c.ageGroups,
-        teacher: c.teacher.name,
-        isHidden: c.isHidden,
-        free: capacity.free,
-        times: activeSeries(c.series).map((s) => describeSeriesForMail(s, teacherTimeZone(c.teacher))),
-      };
-    })
-    .filter((t) => t.free == null || t.free > 0);
+  const targets: MoveTarget[] = [];
+  const inviteTargets: MoveTarget[] = [];
+  const excluded: ExcludedTarget[] = [];
+  for (const c of candidates) {
+    const capacity = capacityOf(c.maxParticipants, c._count.enrollments);
+    const target: MoveTarget = {
+      id: c.id,
+      title: c.title,
+      ageGroups: c.ageGroups,
+      teacher: c.teacher.name,
+      isHidden: c.isHidden,
+      free: capacity.free,
+      times: activeSeries(c.series).map((s) => describeSeriesForMail(s, teacherTimeZone(c.teacher))),
+    };
+    const invitable = !inviteBlocker(source, c);
+    if (invitable) inviteTargets.push(target);
+    let reason = moveBlocker(source, c) ?? (capacity.isFull ? "voll" : null);
+    if (reason === "anderer Preis") reason = `anderer Preis (${euro(c.priceCents)} statt ${euro(source.priceCents)})`;
+    if (reason) excluded.push({ id: c.id, title: c.title, teacher: c.teacher.name, reason, invitable });
+    else targets.push(target);
+  }
+  return { targets, inviteTargets, excluded };
+}
+
+export async function moveTargets(source: MoveCourse) {
+  return (await moveCandidates(source)).targets;
+}
+
+// --- Probestunden-Gaeste (noch nicht zum Kurs eingeladen) -------------------------------------
+
+// Wie lange nach einer Probestunde ein Gast noch als "noch nicht angemeldet" gilt (wie invitees.ts).
+const TRIAL_PENDING_DAYS = 60;
+
+// Gaeste von Probestunden dieses Kurses, die weder eingeschrieben sind noch eine Einladung haben
+// (offene Einladungen behandelt das Aufloesen eigens; wer beim Aufloesen schon in einen anderen
+// Kurs eingeladen wurde, erscheint nicht mehr). Gleiche Adresse = eine Person.
+export async function pendingTrialGuests(courseId: string) {
+  const now = new Date();
+  const [guests, enrolled] = await Promise.all([
+    prisma.trialGuest.findMany({
+      where: {
+        trialLesson: { courseId, canceledAt: null, startsAt: { gt: new Date(now.getTime() - TRIAL_PENDING_DAYS * 86_400_000) } },
+        // Keine angenommene und keine noch gueltige Einladung (abgelaufene zaehlen nicht)
+        invitations: { none: { OR: [{ usedAt: { not: null } }, { expiresAt: { gt: now } }] } },
+      },
+      select: { id: true, name: true, email: true, trialLesson: { select: { startsAt: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.enrollment.findMany({
+      where: { courseId },
+      select: { participant: { select: { email: true } }, user: { select: { email: true } } },
+    }),
+  ]);
+  const taken = new Set(enrolled.flatMap((e) => [e.user.email, e.participant.email ?? ""]).filter(Boolean).map((m) => m.toLowerCase()));
+  const seen = new Set<string>();
+  return guests.filter((g) => {
+    const email = g.email.trim().toLowerCase();
+    if (!email) return true;
+    if (taken.has(email) || seen.has(email)) return false;
+    seen.add(email);
+    return true;
+  });
 }
 
 type SeriesLike = {
@@ -365,8 +432,9 @@ export async function moveInvitation(input: { invitationId: string; targetCourse
   });
   if (!target) return { ok: false, message: "Den Zielkurs gibt es nicht mehr." };
   const who = invitation.name || invitation.email || "Einladung ohne Namen";
-  const blocker = moveBlocker(invitation.course, target);
-  if (blocker) return { ok: false, message: `${who}: „${target.title}“ passt nicht als Ziel (${blocker}).` };
+  const withGrant = invitation.fundGrant && !invitation.fundGrant.redeemedAt;
+  const blocker = withGrant ? moveBlocker(invitation.course, target) : inviteBlocker(invitation.course, target);
+  if (blocker) return { ok: false, message: `${who}: „${target.title}“ passt nicht als Ziel (${blocker}${withGrant ? ", Förderplatz" : ""}).` };
 
   const token = randomBytes(24).toString("base64url");
   await prisma.invitation.update({
