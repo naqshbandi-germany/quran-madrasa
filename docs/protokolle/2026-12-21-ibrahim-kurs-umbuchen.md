@@ -9,6 +9,9 @@
   Erwachsenenkurse, Kurs auflösen mit Austragen per Namensbestätigung. Stripe-Zweige (Einzel-Abo mit
   Preiswechsel, ein Geschwisterkind, zweites Geschwisterkind, Webhook danach) mit nachgebildetem Stripe.
 
+- Nachtrag (Branch `feature/aufloesen-einladungen`): Beim Auflösen werden offene Einladungen mit in den
+  Zielkurs übernommen (neuer Link per Mail) oder verfallen gelassen. Lokal getestet.
+
 ## Entschieden
 - Siehe `docs/entscheidungen.md` (21.12.).
 

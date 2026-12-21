@@ -94,6 +94,10 @@ Was hier steht, gilt für jede Sitzung. Bitte aktuell halten, wenn sich etwas ä
 - **Kurs auflösen:** Einstellungen → „Kurs auflösen“: Zielkurs für alle oder je Teilnehmer; wer nicht
   übernommen wird, wird erst nach Eintippen seines Namens ausgetragen (Abo gekündigt bzw. verkleinert).
   Danach Entwurf, Terminserien beendet, kommende Stunden samt Zoom-Meetings entfernt; Kurs bleibt erhalten.
+  Offene Einladungen (noch nicht angemeldet) werden mit übernommen oder verfallen gelassen: Übernommene
+  bekommen einen neuen Link (14 Tage gültig, alter Link ungültig) und die Mail `invitation_moved`; ein
+  Förderplatz zieht mit. Links ohne E-Mail-Adresse erscheinen nur auf der Seite (nie in der URL).
+  Probestunden-Gäste ohne Einladung bleiben beim alten Kurs.
 - **Feedback zur Stunde:** Etwa 30 Min. nach Ende einer `ClassSession` per Mail an die Teilnehmer
   (nicht an als abwesend Eingetragene, höchstens einmal pro Woche), persönlicher Link ohne Konto,
   eine Woche gültig. Zwei Sterne (Inhalt/Technik), Details optional, jede Antwort wird sofort

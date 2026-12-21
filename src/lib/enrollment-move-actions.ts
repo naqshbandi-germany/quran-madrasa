@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import type { ActionResult } from "@/lib/account-actions";
 import { capacityOf } from "@/lib/course-capacity";
-import { moveBlocker, moveEnrollment } from "@/lib/enrollment-move";
+import { moveBlocker, moveEnrollment, moveInvitation, pendingInvitationsWhere } from "@/lib/enrollment-move";
 import { fullName } from "@/lib/names";
 import { prisma } from "@/lib/prisma";
 import { endCourseSeries, removeUpcomingSessions } from "@/lib/series";
@@ -35,7 +35,9 @@ const NOTE_MAX = 1000;
 // --- Einzelnen Teilnehmer umbuchen ----------------------------------------------------------
 
 // Ergebnis fuer die Formulare: bei Erfolg die Seite, auf die es weitergeht (mit Hinweis).
-export type MoveActionResult = ActionResult & { href?: string; done?: string[] };
+// links: neue Einladungslinks ohne E-Mail-Adresse zum Weitergeben. Sie stehen nie in der URL
+// (Hinweis per ?hinweis=), sondern nur im Ergebnis auf der Seite.
+export type MoveActionResult = ActionResult & { href?: string; done?: string[]; links?: { name: string; link: string }[] };
 
 export async function moveEnrollmentAction(_prev: MoveActionResult, formData: FormData): Promise<MoveActionResult> {
   const enrollment = await prisma.enrollment.findUnique({
@@ -59,6 +61,8 @@ export async function moveEnrollmentAction(_prev: MoveActionResult, formData: Fo
 
 // Formular: "ziel_<enrollmentId>" = Kurs-ID, "" (wie "Zielkurs fuer alle") oder "austragen";
 // bei "austragen" muss "bestaetigung_<enrollmentId>" den Namen des Teilnehmers enthalten.
+// Offene Einladungen (noch nicht angemeldet): "einladung_<invitationId>" = Kurs-ID, "" (wie
+// "Zielkurs fuer alle") oder "verfallen" (Link wird ungueltig).
 // Erst werden alle Angaben geprueft (Ziel passt, genug freie Plaetze, Bestaetigungen), dann
 // nacheinander umgebucht bzw. ausgetragen. Scheitert ein Schritt, bricht das Aufloesen ab; der
 // Kurs bleibt bestehen und kann mit den uebrigen Teilnehmern erneut aufgeloest werden. Zum Schluss
@@ -95,8 +99,26 @@ export async function dissolveCourseAction(_prev: MoveActionResult, formData: Fo
     steps.push({ enrollmentId: e.id, name, target: choice });
   }
 
+  const invitations = await prisma.invitation.findMany({
+    where: pendingInvitationsWhere(course.id),
+    select: { id: true, name: true, email: true },
+    orderBy: { createdAt: "asc" },
+  });
+  type InvitationStep = { invitationId: string; name: string; target: string | "verfallen" };
+  const invitationSteps: InvitationStep[] = [];
+  for (const inv of invitations) {
+    const choice = text(formData, `einladung_${inv.id}`) || defaultTarget;
+    if (!choice) {
+      errors[`einladung_${inv.id}`] = "Bitte einen Zielkurs wählen oder „Nicht übernehmen“.";
+      continue;
+    }
+    invitationSteps.push({ invitationId: inv.id, name: inv.name || inv.email || "Einladung", target: choice });
+  }
+
   // Zielkurse pruefen: passend, Teilnehmer noch nicht dort, genug Plaetze fuer alle zusammen.
-  const targetIds = [...new Set(steps.map((s) => s.target).filter((t) => t !== "austragen"))];
+  const targetIds = [
+    ...new Set([...steps.map((s) => s.target), ...invitationSteps.map((s) => s.target)].filter((t) => t !== "austragen" && t !== "verfallen")),
+  ];
   const targets = await prisma.course.findMany({
     where: { id: { in: targetIds } },
     include: {
@@ -124,6 +146,12 @@ export async function dissolveCourseAction(_prev: MoveActionResult, formData: Fo
       }
     }
   }
+  for (const step of invitationSteps) {
+    if (step.target === "verfallen") continue;
+    const target = targets.find((t) => t.id === step.target);
+    const blocker = target ? moveBlocker(course, target) : "Kurs nicht gefunden";
+    if (blocker) errors[`einladung_${step.invitationId}`] = `Passt nicht als Ziel: ${blocker}.`;
+  }
   if (Object.keys(errors).length > 0) {
     return { ok: false, message: "Bitte prüfe die markierten Angaben. Es wurde nichts geändert.", errors };
   }
@@ -147,6 +175,22 @@ export async function dissolveCourseAction(_prev: MoveActionResult, formData: Fo
     }
   }
 
+  // Offene Einladungen: in den Zielkurs uebernehmen (neuer Link per Mail) oder verfallen lassen.
+  const linksWithoutMail: { name: string; link: string }[] = [];
+  let invitationsMoved = 0;
+  for (const step of invitationSteps) {
+    if (step.target === "verfallen") {
+      await prisma.invitation.update({ where: { id: step.invitationId }, data: { expiresAt: new Date() } });
+      done.push(`Einladung „${step.name}“ verfallen`);
+      continue;
+    }
+    const result = await moveInvitation({ invitationId: step.invitationId, targetCourseId: step.target, note });
+    if (!result.ok) return stopped(course.id, done, result.message);
+    invitationsMoved++;
+    if (result.link) linksWithoutMail.push({ name: step.name, link: result.link });
+    done.push(result.link ? `Einladung „${step.name}“ übernommen` : result.message);
+  }
+
   // Kurs beenden: Entwurf, Terminserien und kommende Einzelstunden entfernen.
   const removed = (await endCourseSeries(course.id)) + (await removeUpcomingSessions(course.id));
   await prisma.course.update({ where: { id: course.id }, data: { isPublished: false } });
@@ -159,11 +203,15 @@ export async function dissolveCourseAction(_prev: MoveActionResult, formData: Fo
   const summary = [
     `Der Kurs ist aufgelöst und steht auf Entwurf.`,
     steps.length > 0 ? `${steps.length} Teilnehmer umgebucht bzw. ausgetragen, alle wurden per E-Mail informiert.` : "",
+    invitationsMoved > 0 ? `${invitationsMoved} offene Einladungen in den neuen Kurs übernommen (mit neuem Link).` : "",
+    linksWithoutMail.length > 0 ? `${linksWithoutMail.length} davon ohne E-Mail-Adresse: Den neuen Link bitte selbst weitergeben.` : "",
     removed > 0 ? `${removed} kommende Stunden entfernt.` : "",
     "Der Kurs bleibt mit seinem Verlauf erhalten und kann unten gelöscht werden.",
   ]
     .filter(Boolean)
     .join(" ");
+  // Mit Links zum Weitergeben bleibt das Ergebnis auf der Seite stehen.
+  if (linksWithoutMail.length > 0) return { ok: true, message: summary, links: linksWithoutMail };
   return { ok: true, message: summary, href: `/teacher/courses/${course.id}/einstellungen?hinweis=${encodeURIComponent(summary)}` };
 }
 

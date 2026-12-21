@@ -1,6 +1,8 @@
 import type { AgeGroup, ParticipantRelation, QuranStage } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
+import { randomBytes } from "node:crypto";
+
 import { getAppUrl } from "@/lib/app-url";
 import { capacityOf } from "@/lib/course-capacity";
 import { groupRecipients } from "@/lib/enrollment-recipients";
@@ -11,6 +13,8 @@ import { fullName } from "@/lib/names";
 import { recordEvent } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { deliverEmail, EMAIL_FROM } from "@/lib/resend";
+import { invitationPath, STUDENT_INVITE_TTL_DAYS } from "@/lib/invitations";
+import { hashResetToken } from "@/lib/password-reset";
 import { formatGermanDateTime } from "@/lib/schedule-time";
 import { describeSeriesForMail } from "@/lib/series";
 import { getStripe } from "@/lib/stripe";
@@ -265,11 +269,7 @@ export async function moveEnrollment(input: {
   // 3. Mail an Teilnehmer bzw. Elternteil (kommt immer, wie Kursaenderungen)
   try {
     const termine = await courseTimesHtml(target.id, teacherTimeZone(target.teacher));
-    const hinweis = input.note?.trim()
-      ? `<div style="margin: 24px 0; padding: 12px 16px; background: #f4f1e8; border-left: 3px solid #b8963e;"><p style="margin: 0;">${escapeHtml(
-          input.note.trim(),
-        ).replace(/\n/g, "<br>")}</p></div>`
-      : "";
+    const hinweis = noteHtml(input.note);
     for (const recipient of groupRecipients([enrollment])) {
       await deliverEmail({
         from: EMAIL_FROM,
@@ -326,6 +326,88 @@ export async function moveEnrollment(input: {
   }
 
   return { ok: true, message: `${who} ist jetzt im Kurs „${target.title}“ und wurde per E-Mail informiert.` };
+}
+
+// Persoenlicher Hinweis der Lehrkraft als hervorgehobener Absatz (leer ohne Hinweis).
+function noteHtml(note: string | undefined) {
+  const text = note?.trim();
+  if (!text) return "";
+  return `<div style="margin: 24px 0; padding: 12px 16px; background: #f4f1e8; border-left: 3px solid #b8963e;"><p style="margin: 0;">${escapeHtml(
+    text,
+  ).replace(/\n/g, "<br>")}</p></div>`;
+}
+
+// --- Offene Einladungen (noch nicht angemeldet) -----------------------------------------------
+
+// Offene Einladungen eines Kurses: noch nicht benutzt und nicht abgelaufen.
+export function pendingInvitationsWhere(courseId: string) {
+  return { courseId, usedAt: null, expiresAt: { gt: new Date() } };
+}
+
+export type InvitationMoveResult = { ok: true; message: string; link?: string } | { ok: false; message: string };
+
+// Uebernimmt eine offene Einladung in einen anderen Kurs (beim Aufloesen). Der Link haengt an
+// einem gehashten Token und laesst sich nicht wiederherstellen: Die Einladung bekommt deshalb
+// einen neuen Link (wieder voll gueltig), der alte gilt nicht mehr. Ein Platz aus dem Foerdertopf
+// und die erbetene Hoerprobe ziehen mit. Mit E-Mail-Adresse geht eine Mail mit dem neuen Link
+// raus; sonst liefert das Ergebnis den Link zum Weitergeben.
+export async function moveInvitation(input: { invitationId: string; targetCourseId: string; note?: string }): Promise<InvitationMoveResult> {
+  const invitation = await prisma.invitation.findUnique({
+    where: { id: input.invitationId },
+    include: { course: { select: COURSE_SELECT }, fundGrant: { select: { id: true, redeemedAt: true } } },
+  });
+  if (!invitation || invitation.usedAt || invitation.expiresAt <= new Date()) {
+    return { ok: false, message: "Diese Einladung ist nicht mehr offen." };
+  }
+  const target = await prisma.course.findUnique({
+    where: { id: input.targetCourseId },
+    select: { ...COURSE_SELECT, teacher: { select: { name: true, email: true, timeZone: true } } },
+  });
+  if (!target) return { ok: false, message: "Den Zielkurs gibt es nicht mehr." };
+  const who = invitation.name || invitation.email || "Einladung ohne Namen";
+  const blocker = moveBlocker(invitation.course, target);
+  if (blocker) return { ok: false, message: `${who}: „${target.title}“ passt nicht als Ziel (${blocker}).` };
+
+  const token = randomBytes(24).toString("base64url");
+  await prisma.invitation.update({
+    where: { id: invitation.id },
+    data: {
+      courseId: target.id,
+      tokenHash: hashResetToken(token),
+      expiresAt: new Date(Date.now() + STUDENT_INVITE_TTL_DAYS * 24 * 3600 * 1000),
+    },
+  });
+  if (invitation.fundGrant && !invitation.fundGrant.redeemedAt) {
+    await prisma.fundGrant.update({ where: { id: invitation.fundGrant.id }, data: { courseId: target.id } });
+  }
+  revalidatePath(`/teacher/courses/${target.id}`, "layout");
+
+  const link = `${getAppUrl()}${invitationPath(token)}`;
+  if (!invitation.email) {
+    return { ok: true, message: `Einladung „${who}“ übernommen (ohne E-Mail-Adresse)`, link };
+  }
+  try {
+    await deliverEmail({
+      from: EMAIL_FROM,
+      to: invitation.email,
+      ...(await buildEmail("invitation_moved", {
+        name: invitation.name ?? "",
+        kurs_alt: invitation.course.title,
+        kurs: target.title,
+        lehrer: target.teacher.name,
+        termine: await courseTimesHtml(target.id, teacherTimeZone(target.teacher)),
+        hinweis: noteHtml(input.note),
+        link,
+        tage: String(STUDENT_INVITE_TTL_DAYS),
+      })),
+      replyTo: target.teacher.email,
+    });
+    if (!process.env.RESEND_API_KEY && process.env.NODE_ENV !== "production") console.log(`[Einladung übernommen] ${invitation.email}: ${link}`);
+  } catch (err) {
+    console.error("Einladung übernehmen: Mail fehlgeschlagen", err);
+    return { ok: true, message: `Einladung „${who}“ übernommen, die Mail ist aber fehlgeschlagen`, link };
+  }
+  return { ok: true, message: `Einladung „${who}“ übernommen und per E-Mail informiert` };
 }
 
 // Zeiten des neuen Kurses fuer die Mail: laufende Terminserien, sonst die naechsten Stunden.

@@ -579,6 +579,48 @@ export const EMAIL_TEMPLATES = {
       footer: CONTACT_FOOTER,
     },
   },
+  invitation_moved: {
+    label: "Einladung gilt für anderen Kurs",
+    group: "Konto",
+    description:
+      "Wenn ein Kurs aufgelöst wird und eine offene Einladung (noch nicht angemeldet) in einen anderen Kurs übernommen wird, an die eingeladene Person. Der alte Link gilt dann nicht mehr.",
+    placeholders: [
+      { key: "name", label: "Name der eingeladenen Person", example: "Fatima" },
+      { key: "kurs_alt", label: "Bisheriger Kurs", example: "Quran Level 2 Testgruppe" },
+      KURS,
+      LEHRER,
+      {
+        key: "termine",
+        label: "Zeiten des neuen Kurses (oder Hinweis, dass sie noch bekannt gegeben werden)",
+        example: "<p><strong>Kurszeiten:</strong></p><ul><li>Montag und Mittwoch, 18:00–19:00 Uhr (deutsche Zeit)</li></ul>",
+        html: true,
+      },
+      {
+        key: "hinweis",
+        label: "Persönlicher Hinweis der Lehrkraft (leer, wenn keiner angegeben ist)",
+        example:
+          '<div style="margin: 24px 0; padding: 12px 16px; background: #f4f1e8; border-left: 3px solid #b8963e;"><p style="margin: 0;">Die beiden Testgruppen werden zusammengelegt.</p></div>',
+        html: true,
+      },
+      { key: "link", label: "Neuer Einladungslink (Ziel des Buttons)", example: "https://www.islamunterfreunden.de/einladung/…" },
+      { key: "tage", label: "Gültigkeit des Links in Tagen", example: "14" },
+      BUTTON,
+    ],
+    hasButton: true,
+    defaults: {
+      subject: "Deine Einladung gilt jetzt für „{{kurs}}“",
+      body: [
+        GREETING,
+        "der Kurs **{{kurs_alt}}**, zu dem du eingeladen wurdest, findet so nicht statt. Deine Einladung gilt jetzt für den Kurs **{{kurs}}** bei {{lehrer}}.",
+        "{{termine}}",
+        "{{hinweis}}",
+        "Der bisherige Link ist nicht mehr gültig. Über diesen neuen Link meldest du dich an, er ist {{tage}} Tage gültig:",
+        "{{button}}",
+      ].join("\n\n"),
+      buttonLabel: "Einladung annehmen",
+      footer: CONTACT_FOOTER,
+    },
+  },
   staff_notification: {
     label: "Benachrichtigung an Lehrkraft oder Admin",
     group: "Benachrichtigungen",
